@@ -9,7 +9,7 @@ user-invocable: true
 
 # Skill: Process the pull requests of this repository one by one (AI agent loop)
 
-Repository: the GitHub repository of the remote `origin` (`DoliCloud/dolimed`). Development branch: `develop`.
+Repository: the GitHub repository of the remote `origin` (`DoliCloud/DoliMed`). Development branch: `develop`.
 Stable branches are named `x.y` (e.g. `5.0`, check with `git branch -r`).
 This skill completes `skill-doli-github` (read it for the conventions and useful `gh` commands)
 and uses `skill-doli-code-review` for the code review.
@@ -40,7 +40,7 @@ and uses `skill-doli-code-review` for the code review.
    is `CONFLICTING`) are excluded too: the author already has to solve the conflict.
 
    ```bash
-   gh pr list -R DoliCloud/dolimed --base BRANCH --state open --limit 200 \
+   gh pr list -R DoliCloud/DoliMed --base BRANCH --state open --limit 200 \
      --json number,title,author,url,isDraft,createdAt,labels,mergeable \
      --jq '[.[] | select(.isDraft | not) | select(([.labels[].name] | index("PR to fix or conflict to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
@@ -53,17 +53,17 @@ and uses `skill-doli-code-review` for the code review.
    **link**, its **mergeable status** (mergeable / not mergeable, from `mergeable` and
    `mergeStateStatus`) and its **CI status** (OK / running / error, and if error, the name of each
    failing check),
-   using `gh pr view N -R DoliCloud/dolimed --json baseRefName,createdAt,changedFiles,labels,mergeable,mergeStateStatus,statusCheckRollup`
+   using `gh pr view N -R DoliCloud/DoliMed --json baseRefName,createdAt,changedFiles,labels,mergeable,mergeStateStatus,statusCheckRollup`
    (keep only the latest run of each check).
    This loop is mostly run from a **smartphone**: do NOT use the AskUserQuestion tool (its links
    are neither clickable nor copyable) and do not open a browser with `xdg-open`. Display the PR in
    a normal text message. Start the message with the PR number and title (e.g. `**#N - Title**`),
    then give the links as Markdown links, so they are clickable:
    - PR link, followed by the target branch of the PR in parentheses (`baseRefName`), e.g.
-     `- PR : [https://github.com/DoliCloud/dolimed/pull/N](https://github.com/DoliCloud/dolimed/pull/N) (develop)`
+     `- PR : [https://github.com/DoliCloud/DoliMed/pull/N](https://github.com/DoliCloud/DoliMed/pull/N) (develop)`
    - Always give the link to the diff of the files, whatever the mergeable and CI status, with the
      number of modified files in parentheses in its label (`changedFiles` of `gh pr view`), e.g.
-     `- Diff des fichiers (3) : [https://github.com/DoliCloud/dolimed/pull/N/files](https://github.com/DoliCloud/dolimed/pull/N/files)`
+     `- Diff des fichiers (3) : [https://github.com/DoliCloud/DoliMed/pull/N/files](https://github.com/DoliCloud/DoliMed/pull/N/files)`
 
    Then, in this order: one line with the creation date of the PR (`createdAt`) and its author,
    e.g. `- Création : 2026-11-10 - login`, then one line with the labels of the PR (`labels`,
@@ -91,10 +91,10 @@ and uses `skill-doli-code-review` for the code review.
    - **b) 🟢 Update branch** → displayed with the 🟢 emoji like **r)**, only proposed in one of
      these cases:
      - no CI ran at all on the head commit (empty `statusCheckRollup` and no run returned by
-       `gh run list -R DoliCloud/dolimed --commit HEADREFOID`);
+       `gh run list -R DoliCloud/DoliMed --commit HEADREFOID`);
      - a check is in error only on files not modified by the PR (the error comes from the old base
        branch), or the logs have expired and the PR branch is behind its base branch
-       (`gh api repos/DoliCloud/dolimed/compare/BRANCH...OWNER:HEADREFOID --jq .behind_by`).
+       (`gh api repos/DoliCloud/DoliMed/compare/BRANCH...OWNER:HEADREFOID --jq .behind_by`).
        Re-running the CI would not help, as it reuses the same merge commit with the old base.
 
      Updating the branch pushes a new commit, so the whole CI runs again.
@@ -114,8 +114,8 @@ and uses `skill-doli-code-review` for the code review.
 Collect the PR state:
 
 ```bash
-gh pr view N -R DoliCloud/dolimed --json number,title,body,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,maintainerCanModify,mergeable,mergeStateStatus,statusCheckRollup,files
-gh pr checks N -R DoliCloud/dolimed
+gh pr view N -R DoliCloud/DoliMed --json number,title,body,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,maintainerCanModify,mergeable,mergeStateStatus,statusCheckRollup,files
+gh pr checks N -R DoliCloud/DoliMed
 ```
 
 For `statusCheckRollup`, keep only the latest run of each check (see `skill-doli-github`).
@@ -133,7 +133,7 @@ run the action **Update branch** (no confirmation).
 
 - **phpcs** (job `build`) or **phpstan** (jobs `PHPStan on Dolibarr X.Y.Z`) error: analyze the
   logs and build a fix, then run the action **Push a complementary commit**.
-  - Logs of a GitHub Actions job: `gh run view RUNID -R DoliCloud/dolimed --log-failed`
+  - Logs of a GitHub Actions job: `gh run view RUNID -R DoliCloud/DoliMed --log-failed`
     (the run id is in the link given by `gh pr checks`).
   - Tell apart: error introduced by the PR (to fix), error already existing on the base branch,
     infrastructure error (timeout, network). Fix only the errors introduced by the PR. For other
@@ -147,7 +147,7 @@ run the action **Update branch** (no confirmation).
 
 ### Case 3 - No CI error: review
 
-1. Get the diff: `gh pr diff N -R DoliCloud/dolimed`.
+1. Get the diff: `gh pr diff N -R DoliCloud/DoliMed`.
 2. Identify the type of the PR from the title prefix and adapt the review:
    - `FIX`: the fix is the right one, minimal, on the right branch (oldest affected stable branch),
      with no new feature or refactoring mixed in.
@@ -180,7 +180,7 @@ run the action **Update branch** (no confirmation).
 1. Write a short comment in English: the problem, the `file:line` involved, and a suggested fix.
    For a security vulnerability, do not give the exploitation details in public.
 2. Show the exact text to the user and wait for approval (the user can amend it).
-3. Publish: `gh pr comment N -R DoliCloud/dolimed --body-file FILE` (file in the scratchpad
+3. Publish: `gh pr comment N -R DoliCloud/DoliMed --body-file FILE` (file in the scratchpad
    directory).
 
 ### Merge (the choice m) is the confirmation)
@@ -193,7 +193,7 @@ run the action **Update branch** (no confirmation).
 2. Merge with a merge commit, as done for the other PRs of the project:
 
    ```bash
-   gh pr merge N -R DoliCloud/dolimed --merge --match-head-commit HEADREFOID
+   gh pr merge N -R DoliCloud/DoliMed --merge --match-head-commit HEADREFOID
    ```
 3. Report the result to the user (merged, or the error returned by GitHub), then go back to
    step 3 with the next PR.
@@ -208,8 +208,8 @@ run the action **Update branch** (no confirmation).
    no label for this case):
 
    ```bash
-   gh pr comment N -R DoliCloud/dolimed --body-file FILE
-   gh pr close N -R DoliCloud/dolimed
+   gh pr comment N -R DoliCloud/DoliMed --body-file FILE
+   gh pr close N -R DoliCloud/DoliMed
    ```
 3. Report the result to the user, then go back to step 3 with the next PR.
 
@@ -218,7 +218,7 @@ run the action **Update branch** (no confirmation).
 Same action as the "Update branch" button of the GitHub interface:
 
 ```bash
-gh api -X PUT repos/DoliCloud/dolimed/pulls/N/update-branch -f expected_head_sha=HEADREFOID
+gh api -X PUT repos/DoliCloud/DoliMed/pulls/N/update-branch -f expected_head_sha=HEADREFOID
 ```
 
 If GitHub refuses because of a merge conflict, do not try to resolve it here: report it to the user
@@ -229,19 +229,19 @@ base branch), tell the user: no new CI run can be started this way.
 ### Re-run the CI (the choice r) is the confirmation)
 
 Propose the choice **r)** only in one of these cases (runs of the head commit:
-`gh run list -R DoliCloud/dolimed --commit HEADREFOID --json databaseId,workflowName,status,conclusion`):
+`gh run list -R DoliCloud/DoliMed --commit HEADREFOID --json databaseId,workflowName,status,conclusion`):
 
 - Workflows waiting for the approval of a maintainer (conclusion `action_required`, first-time
   contributor), and the PR modifies no file of `.github/`. Approve each run:
-  `gh api -X POST repos/DoliCloud/dolimed/actions/runs/RUNID/approve`
+  `gh api -X POST repos/DoliCloud/DoliMed/actions/runs/RUNID/approve`
 - Failed jobs whose cause is gone (e.g. the PR title was fixed, so the PR description check can
-  pass now): `gh run rerun RUNID --failed -R DoliCloud/dolimed`.
+  pass now): `gh run rerun RUNID --failed -R DoliCloud/DoliMed`.
 
 ### Push a complementary commit (confirmation required)
 
 1. Check that `maintainerCanModify` is `true` (or that the head repository is `DoliCloud`).
    Otherwise, propose the action **Comment** with the suggested fix instead.
-2. Make sure the working tree is clean (`git status`), then `gh pr checkout N -R DoliCloud/dolimed`.
+2. Make sure the working tree is clean (`git status`), then `gh pr checkout N -R DoliCloud/DoliMed`.
 3. Apply the fix and check it locally on the modified files:
    - `php -l FILE`
    - the checks of the repository CI available locally: `pre-commit run --files FILES`, and phpstan

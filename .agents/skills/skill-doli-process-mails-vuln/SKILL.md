@@ -6,7 +6,7 @@ description: Use when the user asks to process, triage, handle or fix the latest
 # Vulnerability report emails for the module DoliMed (cabinetmed)
 
 Process incoming vulnerability reports about the module DoliMed (cabinetmed) (GitHub repository
-`DoliCloud/dolimed`) and turn each confirmed one into a fix PR on the right branch,
+`DoliCloud/DoliMed`) and turn each confirmed one into a fix PR on the right branch,
 with credit to the reporter.
 
 Loading this skill at the user's request IS the explicit authorization required by
@@ -26,7 +26,7 @@ subject:vulnerability newer_than:15d
 subject:vulnérabilité newer_than:15d
 to:security@dolicloud.com newer_than:15d
 to:security@dolibarr.org newer_than:15d
-from:notifications@github.com "DoliCloud/dolimed" advisory newer_than:15d
+from:notifications@github.com "DoliCloud/DoliMed" advisory newer_than:15d
 ```
 
 Important:
@@ -113,7 +113,7 @@ Rules:
 ## Step 7 - Create the PR
 
 Use the `gh` CLI as described by the `skill-doli-github` skill (push a branch,
-then `gh pr create --repo DoliCloud/dolimed --base <target-branch>`).
+then `gh pr create --repo DoliCloud/DoliMed --base <target-branch>`).
 
 PR title format:
 

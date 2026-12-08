@@ -5,7 +5,7 @@ description: Process the open bug reports (issues labeled "Bug") of the reposito
 
 # Skill: Process the issues of this repository one by one (AI agent loop)
 
-Repository: the GitHub repository of the remote `origin` (`DoliCloud/dolimed`). Development branch: `develop`.
+Repository: the GitHub repository of the remote `origin` (`DoliCloud/DoliMed`). Development branch: `develop`.
 Stable branches are named `x.y` (e.g. `5.0`, check with `git branch -r`).
 This skill completes `skill-doli-github` (read it for the conventions, the triage principles
 and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is coded.
@@ -42,7 +42,7 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
    label is out of this loop):
 
    ```bash
-   gh issue list -R DoliCloud/dolimed --state open --limit 200 --search "sort:created-asc label:Bug" \
+   gh issue list -R DoliCloud/DoliMed --state open --limit 200 --search "sort:created-asc label:Bug" \
      --json number,title,author,url,createdAt,updatedAt,labels,comments \
      --jq "[.[] | select([.labels[].name] | index(\"wontfix\") | not)] | sort_by(.createdAt) | .[] | \"#\(.number) \(.createdAt[:10]) \(.author.login) - \(.title) (\(.comments | length) comments) \(.url)\""
    ```
@@ -52,7 +52,7 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
    the AskUserQuestion tool, its links are neither clickable nor copyable, and do not open a
    browser with `xdg-open`). Start the message with the issue number and title
    (e.g. `**#N - Title**`), then give the link as a Markdown link so it is clickable:
-   - `- Issue : [https://github.com/DoliCloud/dolimed/issues/N](https://github.com/DoliCloud/dolimed/issues/N)`
+   - `- Issue : [https://github.com/DoliCloud/DoliMed/issues/N](https://github.com/DoliCloud/DoliMed/issues/N)`
    - then one line with the creation date and the author, e.g. `- Création : 2026-11-10 - login`
    - then one line with the labels (comma-separated), e.g. `- Tags : Bug, Priority 2 - Medium`
      (use `- Tags : -` when the issue has no label)
@@ -82,7 +82,7 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
 
 ## Process an issue (analysis / triage)
 
-1. Read the issue with its comments: `gh issue view N -R DoliCloud/dolimed --comments`.
+1. Read the issue with its comments: `gh issue view N -R DoliCloud/DoliMed --comments`.
    Identify: the version of the module and the Dolibarr version used, the module, the steps to reproduce, the expected and
    actual behaviour, screenshots or logs. A report not written in English still has to be
    understood, but the public answer is in English.
@@ -93,8 +93,8 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
 3. Search for duplicates, in issues and in PRs, with keywords of the title, `--state all`:
 
    ```bash
-   gh issue list -R DoliCloud/dolimed --state all --limit 50 --search "KEYWORDS"
-   gh pr list -R DoliCloud/dolimed --state all --limit 50 --search "KEYWORDS"
+   gh issue list -R DoliCloud/DoliMed --state all --limit 50 --search "KEYWORDS"
+   gh pr list -R DoliCloud/DoliMed --state all --limit 50 --search "KEYWORDS"
    ```
 
    Also search the issue number itself: a PR whose title or description contains `Fix #N`
@@ -105,7 +105,7 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
    Check whether the bug is **already fixed in `develop`**: search the issue number and the
    involved code in the history of the involved files (`git log origin/develop -S'...' -- FILE`,
    `git log origin/develop --grep='#N' -- FILE`), and search a fixing PR
-   (`gh pr list -R DoliCloud/dolimed --state all --search "#N"`):
+   (`gh pr list -R DoliCloud/DoliMed --state all --search "#N"`):
    - **not fixed in `develop`**: go on, and determine the target branch for a fix: oldest
      affected stable branch (if any, else `develop`) for a bug fix, `develop` for a new feature.
    - **already fixed in `develop`, including in the version reported by the author**: the
@@ -141,7 +141,7 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
    question, and a suggested fix when there is one. For a security report, do not give the
    exploitation details in public.
 2. Show the exact text to the user and wait for approval (the user can amend it).
-3. Publish: `gh issue comment N -R DoliCloud/dolimed --body-file FILE` (file in the scratchpad
+3. Publish: `gh issue comment N -R DoliCloud/DoliMed --body-file FILE` (file in the scratchpad
    directory).
 4. Display the same issue again with its choices.
 
@@ -150,9 +150,9 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
 The comment of each case is written in English and shown to the user before being published.
 
 ```bash
-gh issue comment N -R DoliCloud/dolimed --body-file FILE
-gh api -X POST repos/DoliCloud/dolimed/issues/N/labels -f "labels[]=LABEL"
-gh issue close N -R DoliCloud/dolimed
+gh issue comment N -R DoliCloud/DoliMed --body-file FILE
+gh api -X POST repos/DoliCloud/DoliMed/issues/N/labels -f "labels[]=LABEL"
+gh issue close N -R DoliCloud/DoliMed
 ```
 
 - **Already fixed**: give the fixing version or the fixing PR/commit in the comment, so the
@@ -190,7 +190,7 @@ Follow the "Fix an issue yourself" workflow of `skill-doli-github`, respecting t
 3. Show the diff (`git diff`) and the commit message to the user and wait for approval.
    Commit message format: `FIX #N Short description`, with the AI agent line at the end of the
    description (e.g. `Co-Authored-By: ...`).
-4. After approval only: push the branch and create the PR (`gh pr create -R DoliCloud/dolimed --base BRANCH`):
+4. After approval only: push the branch and create the PR (`gh pr create -R DoliCloud/DoliMed --base BRANCH`):
    - title: `FIX #N Short description` (short, max 70 chars),
    - description kept short (max 80 lines), containing `Fix #N` so the issue is closed
      automatically when the PR is merged, and the line
@@ -199,7 +199,7 @@ Follow the "Fix an issue yourself" workflow of `skill-doli-github`, respecting t
      the credentials of `gh`:
 
      ```bash
-     git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/DoliCloud/dolimed.git BRANCH:BRANCH
+     git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/DoliCloud/DoliMed.git BRANCH:BRANCH
      ```
 5. Go back to the initial branch: `git checkout BRANCH`.
 6. Report the PR link to the user, then go back to step 3 of the main loop with the next issue.
