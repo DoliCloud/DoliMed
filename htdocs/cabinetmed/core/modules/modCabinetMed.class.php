@@ -41,7 +41,7 @@ class modCabinetMed extends DolibarrModules
 	 */
 	public function __construct($db)
 	{
-		global $conf;
+		global $conf, $user;
 
 		$this->db = $db;
 
@@ -590,6 +590,14 @@ class modCabinetMed extends DolibarrModules
 		$this->export_sql_end[$r] .=' LEFT JOIN '.MAIN_DB_PREFIX.'c_forme_juridique as cfj ON s.fk_forme_juridique = cfj.code';
 		$this->export_sql_end[$r] .=' LEFT JOIN '.MAIN_DB_PREFIX.'c_departements as d ON s.fk_departement = d.rowid';
 		$this->export_sql_end[$r] .=' WHERE s.entity IN ('.getEntity('societe').')';
+		// Restrict export to the user's own patients (same scope rule as patients lists, the accounting export and the API)
+		if (is_object($user) && $user->socid > 0) {
+			// External user: restricted to their own third party
+			$this->export_sql_end[$r] .=' AND s.rowid = '.((int) $user->socid);
+		} elseif (is_object($user) && !$user->hasRight('societe', 'client', 'voir')) {
+			$this->export_sql_end[$r] .=' AND EXISTS (SELECT sc.fk_soc FROM '.MAIN_DB_PREFIX.'societe_commerciaux as sc';
+			$this->export_sql_end[$r] .=' WHERE sc.fk_soc = s.rowid AND sc.fk_user = '.((int) $user->id).')';
+		}
 	}
 
 	/**
@@ -708,3 +716,4 @@ class modCabinetMed extends DolibarrModules
 		return $this->_load_tables('/cabinetmed/sql/');
 	}
 }
+
