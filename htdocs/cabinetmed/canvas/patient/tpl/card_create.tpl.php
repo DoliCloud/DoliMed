@@ -614,4 +614,3 @@ dol_fiche_end();
 </form>
 
 <!-- END PHP TEMPLATE -->
-
