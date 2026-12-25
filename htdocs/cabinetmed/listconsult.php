@@ -603,18 +603,18 @@ while ($i < $imaxinloop) {
 	}
 
 	if (! empty($arrayfields['c.motifconsprinc']['checked'])) {
-		print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->motifconsprinc).'">'.$obj->motifconsprinc.'</td>';
+		print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->motifconsprinc).'">'.dol_escape_htmltag($obj->motifconsprinc).'</td>';
 	}
 
 	if (! empty($arrayfields['c.diaglesprinc']['checked'])) {
 		print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($obj->diaglesprinc).'">';
-		print $obj->diaglesprinc;
+		print dol_escape_htmltag($obj->diaglesprinc);
 		print '</td>';
 	}
 
 	if (! empty($arrayfields['c.typepriseencharge']['checked'])) {
 		print '<td class="tdoverflowmax100">';
-		print $obj->typepriseencharge;
+		print dol_escape_htmltag($obj->typepriseencharge);
 		print '</td>';
 	}
 
@@ -760,3 +760,4 @@ print "</form>\n";
 llxFooter();
 
 $db->close();
+

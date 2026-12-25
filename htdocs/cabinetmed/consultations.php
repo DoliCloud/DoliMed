@@ -912,12 +912,12 @@ if (! ($socid > 0)) {
 		print '</td></tr>';
 		print '<tr><td class="fieldrequired">'.$langs->trans("MotifPrincipal").':';
 		print '</td><td>';
-		print '<input type="text" class="flat minwidth200" name="motifconsprinc" value="'.$object->motifconsprinc.'" id="motifconsprinc"><br>';
+		print '<input type="text" class="flat minwidth200" name="motifconsprinc" value="'.dol_escape_htmltag($object->motifconsprinc).'" id="motifconsprinc"><br>';
 		print '</td></tr>';
 		print '<tr><td>'.$langs->trans("MotifSecondaires").':';
 		print '</td><td>';
 		print '<textarea class="flat centpercent" name="motifconssec" id="motifconssec" rows="'.ROWS_3.'">';
-		print $object->motifconssec;
+		print dol_escape_htmltag($object->motifconssec);
 		print '</textarea>';
 		print '</td>';
 		print '</tr>';
@@ -926,7 +926,7 @@ if (! ($socid > 0)) {
 		print '</div><div class="fichehalfright"><div class="ficheaddleft">';
 
 		print ''.$langs->trans("HistoireDeLaMaladie").'<br>';
-		print '<textarea name="hdm" id="hdm" class="flat centpercent" rows="'.ROWS_5.'">'.$object->hdm.'</textarea>';
+		print '<textarea name="hdm" id="hdm" class="flat centpercent" rows="'.ROWS_5.'">'.dol_escape_htmltag($object->hdm).'</textarea>';
 
 		print '</div></div></div>';
 
@@ -945,12 +945,12 @@ if (! ($socid > 0)) {
 		print '</td></tr>';
 		print '<tr><td class="'.(!getDolGlobalString("DIAGNOSTIC_IS_NOT_MANDATORY")?'fieldrequired':'').'">'.$langs->trans("DiagLesPrincipal").':';
 		print '</td><td>';
-		print '<input type="text" class="flat minwidth200" name="diaglesprinc" value="'.$object->diaglesprinc.'" id="diaglesprinc"><br>';
+		print '<input type="text" class="flat minwidth200" name="diaglesprinc" value="'.dol_escape_htmltag($object->diaglesprinc).'" id="diaglesprinc"><br>';
 		print '</td></tr>';
 		print '<tr><td>'.$langs->trans("DiagLesSecondaires").':';
 		print '</td><td>';
 		print '<textarea class="flat centpercent" name="diaglessec" id="diaglessec" rows="'.ROWS_3.'">';
-		print $object->diaglessec;
+		print dol_escape_htmltag($object->diaglessec);
 		print '</textarea>';
 		print '</td>';
 		print '</tr>';
@@ -959,7 +959,7 @@ if (! ($socid > 0)) {
 		print '</div><div class="fichehalfright"><div class="ficheaddleft">';
 
 		print ''.$langs->trans("ExamensCliniques").'<br>';
-		print '<textarea name="examenclinique" id="examenclinique" class="flat centpercent" rows="'.ROWS_6.'">'.$object->examenclinique.'</textarea>';
+		print '<textarea name="examenclinique" id="examenclinique" class="flat centpercent" rows="'.ROWS_6.'">'.dol_escape_htmltag($object->examenclinique).'</textarea>';
 
 		print '</div></div></div>';
 
@@ -1554,3 +1554,4 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 llxFooter();
 
 $db->close();
+
