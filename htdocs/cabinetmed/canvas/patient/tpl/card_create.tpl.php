@@ -196,7 +196,7 @@ $object->logo = (isset($_FILES['photo']) ? dol_sanitizeFileName($_FILES['photo']
 $dir     = $conf->societe->multidir_output[$conf->entity]."/".$object->id."/logos";
 $file_OK = (isset($_FILES['photo']) ? is_uploaded_file($_FILES['photo']['tmp_name']) : false);
 if ($file_OK) {
-	if (image_format_supported($_FILES['photo']['name'])) {
+	if (image_format_supported($_FILES['photo']['name']) > 0) {
 		dol_mkdir($dir);
 
 		if (@is_dir($dir)) {
