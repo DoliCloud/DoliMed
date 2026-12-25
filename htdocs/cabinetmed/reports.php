@@ -280,4 +280,3 @@ if ($result) {
 llxFooter();
 
 $db->close();
-

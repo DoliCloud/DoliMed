@@ -1554,4 +1554,3 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 llxFooter();
 
 $db->close();
-
