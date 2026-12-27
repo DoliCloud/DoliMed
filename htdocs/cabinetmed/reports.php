@@ -251,11 +251,11 @@ if ($result) {
 		print '</td>';
 		print '<td class="center">'.dol_print_date($obj->datecons, 'day').'</td>';
 		print '<td>';
-		print $obj->typepriseencharge;
+		print dol_escape_htmltag($obj->typepriseencharge);
 		print '</td>';
-		print '<td>'.$obj->motifconsprinc.'</td>';
+		print '<td>'.dol_escape_htmltag($obj->motifconsprinc).'</td>';
 		print '<td>';
-		print dol_trunc($obj->diaglesprinc, 20);
+		print dol_escape_htmltag(dol_trunc($obj->diaglesprinc, 20));
 		/*$val=dol_trunc($obj->examenprescrit,20);
 		if ($val) $val.='<br>';
 		$val=dol_trunc($obj->traitementprescrit,20);*/
