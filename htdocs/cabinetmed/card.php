@@ -123,7 +123,7 @@ $result = restrictedArea($user, 'societe', $socid, '&societe', '', 'fk_soc', 'ro
 if (!$user->hasRight('cabinetmed', 'read')) {
 	accessforbidden();
 }
-$writeactions = array('add', 'update', 'update_extras', 'merge', 'confirm_merge', 'confirm_delete', 'set_thirdparty', 'set_incoterms', 'builddoc', 'remove_file');
+$writeactions = array('create', 'add', 'update', 'update_extras', 'merge', 'confirm_merge', 'confirm_delete', 'set_thirdparty', 'set_incoterms', 'builddoc', 'remove_file');
 if (in_array($action, $writeactions) && !$user->hasRight('cabinetmed', 'write')) {
 	accessforbidden();
 }
@@ -611,7 +611,7 @@ if (empty($reshook)) {
 					$dir     = $conf->societe->multidir_output[$conf->entity]."/".$object->id."/logos/";
 					$file_OK = is_uploaded_file($_FILES['photo']['tmp_name']);
 					if ($file_OK) {
-						if (image_format_supported($_FILES['photo']['name'])) {
+						if (image_format_supported($_FILES['photo']['name']) > 0) {
 							dol_mkdir($dir);
 
 							if (@is_dir($dir)) {
