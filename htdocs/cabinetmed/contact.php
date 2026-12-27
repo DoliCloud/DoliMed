@@ -84,7 +84,7 @@ $reshook=$hookmanager->executeHooks('doActions', $parameters, $object, $action);
 if ($reshook < 0) setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 
 if (empty($reshook)) {
-	if ($action == 'addcontact' && $user->hasRight('societe', 'creer')) {
+	if ($action == 'addcontact' && $user->hasRight('societe', 'creer') && $user->hasRight('cabinetmed', 'write')) {
 		if (GETPOSTINT('contactid') && GETPOST("type")) {
 			$result = 0;
 			$societe = new Societe($db);
@@ -109,7 +109,7 @@ if (empty($reshook)) {
 	}
 
 	// bascule du statut d'un contact
-	if ($action == 'swapstatut' && $user->hasRight('societe', 'creer')) {
+	if ($action == 'swapstatut' && $user->hasRight('societe', 'creer') && $user->hasRight('cabinetmed', 'write')) {
 		$object = new Societe($db);
 		if ($object->fetch($socid) > 0) {
 			// The contact line must belong to the patient, because swapContactStatus() does not check it
@@ -128,10 +128,22 @@ if (empty($reshook)) {
 	}
 
 	// Efface un contact
-	if ($action == 'deleteline' && $user->hasRight('societe', 'creer')) {
+	if ($action == 'deleteline' && $user->hasRight('societe', 'creer') && $user->hasRight('cabinetmed', 'write')) {
 		$societe = new Societe($db);
-		$societe->fetch($socid);
-		$result = $societe->delete_contact(GETPOSTINT('lineid'));
+		if ($socid > 0 && $societe->fetch($socid) > 0) {
+			// The contact line must belong to the patient, because delete_contact() does not check it
+			$lineid = GETPOSTINT('lineid');
+			$lineids = array();
+			foreach (array_merge($societe->liste_contact(-1, 'internal'), $societe->liste_contact(-1, 'external')) as $contactline) {
+				$lineids[] = (int) $contactline['rowid'];
+			}
+			if (!in_array($lineid, $lineids)) {
+				accessforbidden();
+			}
+			$result = $societe->delete_contact($lineid);
+		} else {
+			accessforbidden();
+		}
 
 		if ($result >= 0) {
 			Header("Location: contact.php?socid=".$societe->id);
