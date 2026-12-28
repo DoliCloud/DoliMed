@@ -10,8 +10,7 @@ Security report are valid only on current stable version (see https://dolibarr.o
 
 To report a vulnerability, for a private report, you can:
 
-- Or if you have permissions, use GitHub security advisory at [https://github.com/DoliCloud/DoliMed/security/advisories/new](https://github.com/DoliCloud/DoliMed/security/advisories/new)
-- Or send by email to security@dolicloud.com a clear textual description of the report along with steps to reproduce the issue, include attachments such as screenshots or proof of concept code as necessary
+- Send by email to security+dolimed@dolicloud.com a clear textual description of the report along with steps to reproduce the issue, include attachments such as screenshots or proof of concept code as necessary
 
 ## Hunting vulnerabilities on Dolibarr
 
