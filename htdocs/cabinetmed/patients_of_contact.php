@@ -62,10 +62,8 @@ $langs->load("cabinetmed@cabinetmed");
 
 // Security check
 $socid = GETPOSTINT('socid');
-if ($user->socid) $socid=$user->socid;
-$result = restrictedArea($user, 'societe', $socid);
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
-if (!$user->hasRight('cabinetmed', 'read')) accessforbidden();
 
 $mesgarray=array();
 
@@ -193,10 +191,7 @@ $sql.= " FROM ".MAIN_DB_PREFIX."societe as s LEFT JOIN ".MAIN_DB_PREFIX."societe
 $sql.= " ".MAIN_DB_PREFIX."element_contact as ec,";
 $sql.= " ".MAIN_DB_PREFIX."c_type_contact as tc";
 $sql.= " WHERE ec.fk_socpeople = ".((int) $id);
-$sql.= " AND s.entity IN (".getEntity('societe').")";
-if (!$user->hasRight('societe', 'client', 'voir')) {
-	$sql.= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid AND sc.fk_user = ".((int) $user->id).")";
-}
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 $sql.= " AND ec.element_id = s.rowid";
 $sql.= " AND ec.fk_c_type_contact = tc.rowid";
 $sql.= " AND tc.element = 'societe'";

@@ -41,6 +41,7 @@ if (! $res) die("Include of main fails");
 require_once DOL_DOCUMENT_ROOT."/core/class/html.formother.class.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/report.lib.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/date.lib.php";
+include_once "./lib/cabinetmed.lib.php";
 
 
 $year_start = GETPOST("year_start");
@@ -64,7 +65,7 @@ if ($user->socid > 0) $socid = $user->socid;
 //if (!$user->hasRight('cabinetmed', 'lire'))
 //accessforbidden();
 
-if (!$user->hasRight('cabinetmed', 'read')) accessforbidden();
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
 $langs->load("bills");
 
@@ -107,7 +108,7 @@ $sql.= " FROM ".MAIN_DB_PREFIX."cabinetmed_cons as f";
 $sql.= " WHERE f.entity IN (".getEntity('cabinetmed_cons').")";
 $sql.= " AND EXISTS (SELECT s.rowid FROM ".MAIN_DB_PREFIX."societe as s WHERE s.rowid = f.fk_soc AND s.entity IN (".getEntity('societe')."))";
 if ($search_sale > 0) $sql.= " AND f.fk_user = ".((int) $search_sale);
-if ($socid > 0 && !getDolGlobalString("MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL")) $sql.= " AND f.fk_soc = ".((int) $socid);
+$sql.= cabinetmedGetPatientScopeSql('f.fk_soc', '', $socid);
 $sql.= " GROUP BY f.datecons, f.fk_user";
 $sql.= " ORDER BY f.datecons";
 //print $sql;

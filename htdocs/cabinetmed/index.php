@@ -39,6 +39,7 @@ if (! $res && file_exists("../../../main.inc.php")) $res=@include "../../../main
 if (! $res) die("Include of main fails");
 
 require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+include_once "./lib/cabinetmed.lib.php";
 dol_include_once('/cabinetmed/class/patient.class.php');
 dol_include_once('/cabinetmed/class/cabinetmedcons.class.php');
 
@@ -50,8 +51,7 @@ if ($user->socid) {
 }
 
 // Security check
-$result=restrictedArea($user, 'societe', 0, '', '', '', '');
-if (!$user->hasRight('cabinetmed', 'read')) accessforbidden();
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
 $thirdparty_static = new Patient($db);
 $consultation_static = new CabinetmedCons($db);
@@ -96,37 +96,16 @@ print "</table></form><br>";
  */
 
 $third = array();
-$search_sale = array();
 
 $sql = "SELECT COUNT(s.rowid) as nb";
 $sql.= " FROM ".MAIN_DB_PREFIX."societe as s";
 $sql.= ' WHERE s.entity IN ('.getEntity('societe', 1).')';
 $sql.= " AND s.canvas = 'patient@cabinetmed'";
+
 // Force the sales representative if they don't have permissions
-if (!$user->hasRight('societe', 'client', 'voir') && !$socid) {
-	$search_sale = array($user->id);
-}
 // Search on sale representative
-if (!empty($search_sale) && $search_sale != '-1') {
-	$search_sale_req = array_filter($search_sale, function (string $value): bool {
-		$value = intval($value);
-		return $value >= 0;
-	});
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', '', $socid);
 
-	$search_sale_req = implode(',', $search_sale_req);
-
-	if (count($search_sale) == 1 && in_array('-2', $search_sale)) {
-		$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid)";
-	} elseif (count($search_sale) > 0 && !in_array('-2', $search_sale)) {
-		$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid AND sc.fk_user IN (".$db->sanitize($search_sale_req)."))";
-	} elseif (count($search_sale) > 0 && in_array('-2', $search_sale)) {
-		$sql .= " AND (EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid AND sc.fk_user IN (".$db->sanitize($search_sale_req)."))";
-		$sql .= " OR NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid))";
-	}
-}
-if ($socid && !getDolGlobalString('MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL')) {
-	$sql.= " AND s.rowid = ".((int) $socid);
-}
 
 $resql = $db->query($sql);
 if ($resql) {
@@ -162,11 +141,8 @@ print '</div><div class="fichetwothirdright"><div class="ficheaddleft">';
  */
 $sql = "SELECT s.rowid, s.nom as name, s.client, s.fournisseur, s.canvas, s.tms as datem, s.status as status";
 $sql.= " FROM ".MAIN_DB_PREFIX."societe as s";
-if (! $user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
-$sql.= ' WHERE s.entity IN ('.getEntity('societe', 1).')';
+$sql.= ' WHERE 1 = 1'.cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 $sql.= " AND s.canvas='patient@cabinetmed'";
-if (! $user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = " .$user->id;
-if ($socid)	$sql.= " AND s.rowid = ".$socid;
 //if (!$user->hasRight('fournisseur', 'lire')) $sql.=" AND (s.fournisseur <> 1 OR s.client <> 0)";
 $sql.= $db->order("s.tms", "DESC");
 $sql.= $db->plimit($max, 0);
@@ -247,11 +223,8 @@ if ($resql) {
  */
 $sql = "SELECT c.rowid, c.rowid as ref, c.datecons, c.tms as datem, s.rowid as socid, s.nom as name, s.client, s.fournisseur, s.canvas, s.status as status";
 $sql.= " FROM ".MAIN_DB_PREFIX."societe as s, ".MAIN_DB_PREFIX."cabinetmed_cons as c";
-if (! $user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
 $sql.= ' WHERE c.fk_soc = s.rowid AND c.entity IN ('.getEntity('cabinetmed_cons', 1).')';
-$sql.= ' AND s.entity IN ('.getEntity('societe', 1).')';
-if (! $user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = " .$user->id;
-if ($socid)	$sql.= " AND s.rowid = ".$socid;
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 //if (!$user->hasRight('fournisseur', 'lire')) $sql.=" AND (s.fournisseur <> 1 OR s.client <> 0)";
 $sql.= $db->order("c.tms", "DESC");
 $sql.= $db->plimit($max, 0);

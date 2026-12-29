@@ -22,6 +22,8 @@
  *   \ingroup    cabinetmed
  */
 
+include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+
 
 /**
  * Add alert into database
@@ -49,6 +51,82 @@ function addAlert($db, $type, $id, $value)
 	}
 
 	return $res;
+}
+
+
+/**
+ * Check read access to a patient page and return the effective thirdparty id
+ *
+ * @param	User	$user		User to check
+ * @param	int		$socid		Requested thirdparty id
+ * @return	int					Effective thirdparty id
+ */
+function cabinetmedCheckPatientPageAccess($user, $socid)
+{
+	if (!isModEnabled('cabinetmed')) {
+		accessforbidden();
+	}
+	if ($user->socid > 0) {
+		$socid = (int) $user->socid;
+	}
+	restrictedArea($user, 'societe', (int) $socid);
+	if (!$user->hasRight('cabinetmed', 'read')) {
+		accessforbidden();
+	}
+
+	return (int) $socid;
+}
+
+
+/**
+ * Build the SQL restriction for patients visible to the current user
+ *
+ * The caller must also call cabinetmedCheckPatientPageAccess() for page access.
+ *
+ * @param	string	$socidfield	SQL expression containing the patient id
+ * @param	string	$entityfield	SQL expression containing the patient entity, or '' to skip it
+ * @param	int		$socid		Patient id to restrict, or 0 for all visible patients
+ * @return	string				SQL fragment beginning with ' AND ' when applicable
+ */
+function cabinetmedGetPatientScopeSql($socidfield, $entityfield = '', $socid = 0)
+{
+	global $db, $user;
+
+	$sqlWhereClause = '';
+	$field = $db->sanitize($socidfield);
+	if ($entityfield !== '') {
+		$sqlWhereClause .= ' AND '.$db->sanitize($entityfield).' IN ('.getEntity('societe', 1).')';
+	}
+
+	if ($user->socid > 0) {
+		// Preserve the legacy administrator option for external caregivers.
+		if (!getDolGlobalString('MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL')) {
+			$sqlWhereClause .= ' AND '.$field.' = '.((int) $user->socid);
+		}
+	} else {
+		if ((int) $socid > 0) {
+			$sqlWhereClause .= ' AND '.$field.' = '.((int) $socid);
+		}
+		if (!$user->hasRight('societe', 'client', 'voir')) {
+			$userids = array((int) $user->id);
+			if (getDolGlobalInt('MAIN_SEE_SUBORDINATES') && method_exists($user, 'getAllChildIds')) {
+				$childids = $user->getAllChildIds();
+				if (is_array($childids)) {
+					$userids = array_merge($userids, $childids);
+				}
+			}
+			$userids = array_unique(array_map('intval', $userids));
+			if (function_exists('getSalesRepresentativeSqlFilter')) {
+				$sqlWhereClause .= ' AND '.getSalesRepresentativeSqlFilter($field, $userids);
+			} else {
+				// Dolibarr < 25 has no getSalesRepresentativeSqlFilter().
+				$sqlWhereClause .= ' AND EXISTS (SELECT sc.fk_soc FROM '.$db->prefix().'societe_commerciaux as sc';
+				$sqlWhereClause .= ' WHERE sc.fk_soc = '.$field.' AND sc.fk_user IN ('.$db->sanitize(implode(',', $userids)).'))';
+			}
+		}
+	}
+
+	return $sqlWhereClause;
 }
 
 

@@ -47,6 +47,7 @@ require_once DOL_DOCUMENT_ROOT."/core/lib/report.lib.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/date.lib.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/files.lib.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/security2.lib.php";
+include_once "./lib/cabinetmed.lib.php";
 
 /**
  * @var Conf $conf
@@ -68,7 +69,7 @@ if ($user->socid > 0) $socid = $user->socid;
 //if (!$user->hasRight('cabinetmed', 'lire'))
 //accessforbidden();
 
-if (!$user->hasRight('cabinetmed', 'read')) accessforbidden();
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
 
 
@@ -97,11 +98,8 @@ $sql.= " FROM ".MAIN_DB_PREFIX."cabinetmed_cons as f, ".MAIN_DB_PREFIX."societe 
 $sql.= " WHERE f.fk_soc = s.rowid";
 $sql.= " AND s.entity IN (".getEntity('societe').")";
 $sql.= " AND f.entity IN (".getEntity('cabinetmed_cons').")";
-if (!$user->hasRight('societe', 'client', 'voir')) {
-	$sql.= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid AND sc.fk_user = ".((int) $user->id).")";
-}
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', '', $socid);
 if ($search_sale) $sql.= " AND f.fk_user = ".((int) $search_sale);
-if ($socid)       $sql.= " AND f.fk_soc = ".((int) $socid);
 if ($month && $year) $sql.= " AND f.datecons BETWEEN '".$db->idate(dol_get_first_day($year, $month))."' AND '".$db->idate(dol_get_last_day($year, $month))."'";
 elseif ($year)        $sql.= " AND f.datecons BETWEEN '".$db->idate(dol_get_first_day($year, 1))."' AND '".$db->idate(dol_get_last_day($year, 12))."'";
 elseif ($month) {

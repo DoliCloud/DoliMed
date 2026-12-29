@@ -84,9 +84,7 @@ $pagenext = $page + 1;
 if (! $sortfield) $sortfield='nb';
 if (! $sortorder) $sortorder='DESC';
 
-if (!isModEnabled('cabinetmed') || !$user->hasRight('cabinetmed', 'read')) {
-	accessforbidden();
-}
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
 
 /*
@@ -214,7 +212,8 @@ $sql.= " WHERE ec.fk_socpeople = c.rowid";
 $sql.= " AND ec.element_id = s.rowid";
 $sql.= " AND ec.fk_c_type_contact = tc.rowid";
 $sql.= " AND tc.element = 'societe'";
-$sql.= ' AND s.entity IN ('.getEntity('societe', 1).')';
+$sql.= " AND c.entity IN (".getEntity('contact').")";
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 $sql.= " GROUP BY c.rowid, c.lastname, c.firstname";
 $sql.= " ORDER BY ".$sortfield." ".$sortorder;
 

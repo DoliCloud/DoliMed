@@ -27,6 +27,7 @@ include_once DOL_DOCUMENT_ROOT . "/core/class/stats.class.php";
 include_once DOL_DOCUMENT_ROOT . "/compta/facture/class/facture.class.php";
 include_once DOL_DOCUMENT_ROOT . "/fourn/class/fournisseur.facture.class.php";
 include_once DOL_DOCUMENT_ROOT . "/core/lib/date.lib.php";
+dol_include_once('/cabinetmed/lib/cabinetmed.lib.php');
 
 
 /**
@@ -67,9 +68,7 @@ class CabinetMedStats extends Stats
 		$this->field='total';
 
 		$this->where=' c.entity IN ('.getEntity('cabinetmed_cons').')';
-		if ($this->socid && !getDolGlobalString('MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL')) {
-			$this->where.=" AND fk_soc = ".$this->socid;
-		}
+		$this->where.= cabinetmedGetPatientScopeSql('c.fk_soc', '', $this->socid);
 		if ($this->userid > 0) $this->where.=' AND fk_user = '.$this->userid;
 		if ($morefilter) $this->where.=$morefilter;
 	}

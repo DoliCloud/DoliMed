@@ -42,6 +42,7 @@ if (! $res) die("Include of main fails");
 
 require_once DOL_DOCUMENT_ROOT."/core/class/html.formother.class.php";
 include_once "./class/cabinetmedcons.class.php";
+include_once "./lib/cabinetmed.lib.php";
 
 $langs->load("companies");
 $langs->load("customers");
@@ -50,10 +51,8 @@ $langs->load("commercial");
 
 // Security check
 $socid = GETPOSTINT('socid');
-if ($user->socid) $socid=$user->socid;
-$result = restrictedArea($user, 'societe', $socid, '');
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
-if (!$user->hasRight('cabinetmed', 'read')) accessforbidden();
 
 $sortfield = GETPOST("sortfield", 'aZ09comma');
 $sortorder = GETPOST("sortorder", 'aZ09comma');
@@ -108,14 +107,13 @@ if ($search_categ) $sql .= ", cs.fk_categorie, cs.fk_soc";
 $sql.= " FROM ".MAIN_DB_PREFIX."societe as s, ".MAIN_DB_PREFIX."cabinetmed_cons as c,";
 $sql.= " ".MAIN_DB_PREFIX."c_stcomm as st";
 // We'll need this table joined to the select in order to filter by sale
-if ($search_sale || !$user->hasRight('societe', 'client', 'voir')) $sql.= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
+if ($search_sale) $sql.= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
 // We'll need this table joined to the select in order to filter by categ
 if ($search_categ) $sql.= ", ".MAIN_DB_PREFIX."categorie_societe as cs";
 $sql.= " WHERE s.fk_stcomm = st.id AND c.fk_soc = s.rowid";
 $sql.= " AND s.client IN (1, 3)";
-$sql.= " AND s.entity = ".$conf->entity;
-if (!$user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = " .$user->id;
-if ($socid) $sql.= " AND s.rowid = ".$socid;
+$sql.= " AND c.entity IN (".getEntity('cabinetmed_cons').")";
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 if ($search_sale) $sql.= " AND s.rowid = sc.fk_soc";        // Join for the needed table to filter by sale
 if ($search_categ) $sql.= " AND s.rowid = cs.fk_soc";   // Join for the needed table to filter by categ
 if ($search_nom)   $sql.= " AND s.nom like '%".$db->escape(strtolower($search_nom))."%'";

@@ -111,14 +111,8 @@ $arrayfields = dol_sort_array($arrayfields, 'position');
 
 // Security check
 $socid = GETPOSTINT('socid');
-if ($user->socid) {
-	$socid=$user->socid;
-}
-$result = restrictedArea($user, 'societe', $socid, '');
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
-if (!$user->hasRight('cabinetmed', 'read')) {
-	accessforbidden();
-}
 
 $permissiontoread = $user->hasRight('societe', 'lire');
 $permissiontodelete = $user->hasRight('societe', 'supprimer');
@@ -211,7 +205,7 @@ $sql.= " LEFT JOIN ".MAIN_DB_PREFIX."cabinetmed_cons_extrafields as ef ON ef.fk_
 $sql.= ", ".MAIN_DB_PREFIX."c_stcomm as st";
 $sql.= " WHERE s.fk_stcomm = st.id AND c.fk_soc = s.rowid";
 $sql.= ' AND c.entity IN ('.getEntity('cabinetmed_cons', 1).')';
-$sql.= ' AND s.entity IN ('.getEntity('societe', 1).')';
+$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 if ($search_datecons > 0) {
 	$sql.=" AND c.datecons = '".$db->idate($search_datecons)."'";
 }
@@ -225,8 +219,6 @@ if ($search_diaglesprinc) {
 	$label= dol_getIdFromCode($db, $search_diaglesprinc, 'cabinetmed_diaglec', 'code', 'label');
 	$sql.= " AND c.diaglesprinc LIKE '%".$db->escape($label)."%'";
 }
-if (!$user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = ".((int) $user->id);
-if ($socid && !getDolGlobalString("MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL")) $sql.= " AND s.rowid = ".((int) $socid);
 if ($search_ref)   $sql.= " AND c.rowid = ".((int) $db->escape($search_ref));
 if ($search_nom)   $sql.= natural_search("s.nom", $search_nom);
 if ($search_ville) $sql.= natural_search("s.town", $search_ville);
@@ -252,7 +244,9 @@ if (isset($socname) && $socname != '') {
 //if ($search_contactid) $sql.=", ".MAIN_DB_PREFIX."element_contact as ec, ".MAIN_DB_PREFIX."c_type_contact as tc";
 //if ($search_contactid) $sql.= " AND ec.element_id = s.rowid AND ec.fk_socpeople = ".$search_contactid." AND ec.fk_c_type_contact = tc.rowid AND tc.element='societe'";
 if ($search_contactid > 0) {
-	$sql .= " AND s.rowid IN (SELECT ec.element_id FROM ".MAIN_DB_PREFIX."element_contact as ec, ".MAIN_DB_PREFIX."c_type_contact as tc WHERE ec.fk_socpeople = ".((int) $search_contactid)." AND ec.fk_c_type_contact = tc.rowid AND tc.element='societe')";
+	$sql .= " AND s.rowid IN (SELECT ec.element_id FROM ".MAIN_DB_PREFIX."element_contact as ec, ".MAIN_DB_PREFIX."c_type_contact as tc, ".MAIN_DB_PREFIX."socpeople as sp";
+	$sql .= " WHERE ec.fk_socpeople = sp.rowid AND sp.entity IN (".getEntity('contact').")";
+	$sql .= " AND ec.fk_socpeople = ".((int) $search_contactid)." AND ec.fk_c_type_contact = tc.rowid AND tc.element='societe')";
 }
 // Add where from extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_sql.tpl.php';

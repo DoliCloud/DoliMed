@@ -55,14 +55,13 @@ $mode=GETPOST('mode')?GETPOST('mode'):'';
 
 
 // Security check
+$socid = GETPOSTINT('socid');
 if ($user->socid > 0) {
 	$action = '';
 	$socid = $user->socid;
 }
 
-if (!isModEnabled('cabinetmed') || !$user->hasRight('cabinetmed', 'read')) {
-	accessforbidden();
-}
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
 $year = dol_print_date(dol_now(), '%Y');
 $startyear = $year - (!getDolGlobalInt("MAIN_STATS_GRAPHS_SHOW_N_YEARS") ? 2 : max(1, min(10, getDolGlobalInt("MAIN_STATS_GRAPHS_SHOW_N_YEARS"))));
@@ -93,16 +92,20 @@ include_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 $countrytable="c_country";
 
 if ($mode) {
+	$sql = '';
 	// Define sql
 	if ($mode == 'cabinetmedbycountry') {
 		$label=$langs->trans("Country");
 		$tab='statscountry';
 
 		$data = array();
-		$sql.="SELECT COUNT(d.rowid) as nb, MAX(d.datevalid) as lastdate, c.code, c.label";
-		$sql.=" FROM ".MAIN_DB_PREFIX."adherent as d LEFT JOIN ".MAIN_DB_PREFIX."c_country as c on d.country = c.rowid";
-		$sql.=" WHERE d.statut = 1";
-		$sql.=" GROUP BY c.label, c.code";
+		$sql.="SELECT COUNT(d.rowid) as nb, MAX(d.datecons) as lastdate, p.code, p.label";
+		$sql.=" FROM ".MAIN_DB_PREFIX."cabinetmed_cons as d";
+		$sql.=" INNER JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = d.fk_soc";
+		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX.$countrytable." as p ON s.fk_pays = p.rowid";
+		$sql.=" WHERE d.entity IN (".getEntity('cabinetmed_cons').")";
+		$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
+		$sql.=" GROUP BY p.label, p.code";
 		//print $sql;
 	}
 	if ($mode == 'cabinetmedbystate') {
@@ -111,15 +114,15 @@ if ($mode) {
 		$tab='statsstate';
 
 		$data = array();
-		$sql.="SELECT COUNT(d.rowid) as nb, MAX(d.datevalid) as lastdate, p.code, p.label, c.nom as label2";
-		$sql.=" FROM ".MAIN_DB_PREFIX."cabinetmed_cons as d LEFT JOIN ".MAIN_DB_PREFIX."c_departements as c on d.fk_departement = c.rowid";
-		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX."c_regions as r on c.fk_region = r.code_region";
-		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX."c_country as p on d.country = p.rowid";
-		$sql.=" WHERE d.statut = 1";
+		$sql.="SELECT COUNT(d.rowid) as nb, MAX(d.datecons) as lastdate, p.code, p.label, c.nom as label2";
+		$sql.=" FROM ".MAIN_DB_PREFIX."cabinetmed_cons as d";
+		$sql.=" INNER JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = d.fk_soc";
+		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX."c_departements as c ON s.fk_departement = c.rowid";
+		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX."c_regions as r ON c.fk_region = r.code_region";
+		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX."c_country as p ON s.fk_pays = p.rowid";
+		$sql.=" WHERE d.entity IN (".getEntity('cabinetmed_cons').")";
+		$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 		//if (!$user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = " .$user->id;
-		if ($socid && !getDolGlobalString('MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL')) {
-			$sql.= " AND s.rowid = ".((int) $socid);
-		}
 		$sql.=" GROUP BY p.label, p.code, c.nom";
 		//print $sql;
 	}
@@ -133,9 +136,9 @@ if ($mode) {
 		$sql.=" FROM ".MAIN_DB_PREFIX."cabinetmed_cons as d, ".MAIN_DB_PREFIX."societe as s";
 		$sql.=" LEFT JOIN ".MAIN_DB_PREFIX.$countrytable." as p on s.fk_pays = p.rowid";
 		$sql.=" WHERE d.fk_soc = s.rowid";
-		$sql.=' AND s.entity IN ('.getEntity('societe', 1).')';
+		$sql.=" AND d.entity IN (".getEntity('cabinetmed_cons').")";
+		$sql.= cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 		//if (!$user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = " .$user->id;
-		if ($socid && !getDolGlobalString("MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL")) $sql.= " AND s.rowid = ".((int) $socid);
 		$sql.=" GROUP BY p.label, p.code, s.town";
 		//print $sql;
 	}

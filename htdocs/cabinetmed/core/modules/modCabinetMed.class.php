@@ -406,7 +406,7 @@ class modCabinetMed extends DolibarrModules
 							'langs'=>'cabinetmed@cabinetmed',  // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
 							'position'=>123,
 							'enabled'=>'isModEnabled("cabinetmed")',         // Define condition to show or hide menu entry. Use '$conf->voyage->enabled' if entry must be visible if module is enabled.
-							'perms'=>'$user->hasRight("cabinetmed", "read")',           // Use 'perms'=>'$user->hasRight("voyage", "level1", "level2")' if you want your menu with a permission rules
+							'perms'=>'$user->hasRight("cabinetmed", "read") && ($user->hasRight("societe", "lire") || $user->hasRight("fournisseur", "lire"))',           // Use 'perms'=>'$user->hasRight("voyage", "level1", "level2")' if you want your menu with a permission rules
 							'user'=>2);             // 0=Menu for internal users, 1=external users, 2=both
 		$r++;
 		$this->menu[$r]=array(   'fk_menu'=>'fk_mainmenu=patients,fk_leftmenu=consultations',
@@ -418,7 +418,7 @@ class modCabinetMed extends DolibarrModules
 								'langs'=>'cabinetmed@cabinetmed',  // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
 								'position'=>124,
 								'enabled'=>'isModEnabled("cabinetmed")',         // Define condition to show or hide menu entry. Use '$conf->voyage->enabled' if entry must be visible if module is enabled.
-								'perms'=>'$user->hasRight("cabinetmed", "read")',           // Use 'perms'=>'$user->hasRight("voyage", "level1", "level2")' if you want your menu with a permission rules
+								'perms'=>'$user->hasRight("cabinetmed", "read") && ($user->hasRight("societe", "lire") || $user->hasRight("fournisseur", "lire"))',           // Use 'perms'=>'$user->hasRight("voyage", "level1", "level2")' if you want your menu with a permission rules
 								'user'=>2);             // 0=Menu for internal users, 1=external users, 2=both
 
 		$r++;
@@ -506,7 +506,7 @@ class modCabinetMed extends DolibarrModules
 			'langs'=>'',  // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
 			'position'=>100,
 			'enabled'=>'isModEnabled("cabinetmed")',         // Define condition to show or hide menu entry. Use '$conf->voyage->enabled' if entry must be visible if module is enabled.
-			'perms'=>'$user->hasRight("cabinetmed", "read")',           // Use 'perms'=>'$user->hasRight("voyage", "level1", "level2")' if you want your menu with a permission rules
+			'perms'=>'$user->hasRight("cabinetmed", "read") && ($user->hasRight("societe", "lire") || $user->hasRight("fournisseur", "lire"))',           // Use 'perms'=>'$user->hasRight("voyage", "level1", "level2")' if you want your menu with a permission rules
 			'user'=>2
 		);             // 0=Menu for internal users, 1=external users, 2=both
 		$r++;

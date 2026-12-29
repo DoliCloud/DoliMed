@@ -64,9 +64,7 @@ $mode=GETPOST("mode", 'alpha');
 
 // Security check
 $socid = GETPOSTINT('socid');
-if ($user->socid) $socid=$user->socid;
-$result = restrictedArea($user, 'societe', $socid, '');
-if (!$user->hasRight('cabinetmed', 'read')) accessforbidden();
+$socid = cabinetmedCheckPatientPageAccess($user, $socid);
 
 $search_all=trim(GETPOST('search_all', 'alphanohtml'));
 $search_cti=preg_replace('/^0+/', '', preg_replace('/[^0-9]/', '', GETPOST('search_cti', 'alphanohtml')));	// Phone number without any special chars
@@ -293,12 +291,12 @@ if (empty($reshook)) {
 	$objectclass='Societe';
 	$objectlabel='ThirdParty';
 	$permissiontoread = $user->hasRight('societe', 'lire');
-	$permissiontodelete = $user->hasRight('societe', 'supprimer');
-	$permissiontoadd = $user->hasRight("societe", "creer");
+	$permissiontodelete = $user->hasRight('societe', 'supprimer') && $user->hasRight('cabinetmed', 'write');
+	$permissiontoadd = $user->hasRight("societe", "creer") && $user->hasRight('cabinetmed', 'write');
 	$uploaddir = $conf->societe->dir_output;
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
 
-	if ($action == 'setstcomm' && $user->hasRight('societe', 'creer')) {
+	if ($action == 'setstcomm' && $user->hasRight('societe', 'creer') && $user->hasRight('cabinetmed', 'write')) {
 		restrictedArea($user, 'societe', GETPOSTINT('stcommsocid'));
 		$object = new Client($db);
 		$result = $object->fetch(GETPOSTINT('stcommsocid'));
@@ -356,7 +354,7 @@ $sql .= " s.canvas, s.status as status,";
 $sql .= " country.code as country_code, country.label as country_label,";
 $sql .= " MAX(c.datecons) as lastcons, COUNT(c.rowid) as nb";
 // We'll need these fields in order to filter by sale (including the case where the user can only see his prospects)
-if ($search_sale && $search_sale != '-1') {
+if ($search_sale > 0) {
 	$sql .= ", sc.fk_soc, sc.fk_user";
 }
 // We'll need these fields in order to filter by categ
@@ -381,7 +379,7 @@ $sqlfields = $sql; // $sql fields to remove for count total
 
 $sql .= " FROM ".MAIN_DB_PREFIX."c_stcomm as st";
 // We'll need this table joined to the select in order to filter by sale
-if ($search_sale > 0 || (!$user->hasRight('societe', 'client', 'voir') && !$socid)) {
+if ($search_sale > 0) {
 	$sql.= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
 }
 // We'll need this table joined to the select in order to filter by categ
@@ -391,22 +389,20 @@ if ($search_categ > 0) {
 $sql .= ", ".MAIN_DB_PREFIX."societe as s";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_country as country on (country.rowid = s.fk_pays)";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe_extrafields as ef ON ef.fk_object = s.rowid";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."cabinetmed_cons as c ON c.fk_soc = s.rowid";
+$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."cabinetmed_cons as c ON c.fk_soc = s.rowid AND c.entity IN (".getEntity('cabinetmed_cons').")";
 $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 $sql .= $hookmanager->resPrint;
-$sql .= ' WHERE s.entity IN ('.getEntity('societe', 1).')';
+$sql .= ' WHERE 1 = 1'.cabinetmedGetPatientScopeSql('s.rowid', 's.entity', $socid);
 $sql .= " AND s.canvas = 'patient@cabinetmed'";
 $sql .= " AND s.fk_stcomm = st.id";
 //$sql .= " AND s.client IN (1, 3)";	// We have a filter on canvas, it is enough.
 
-if ($search_sale && $search_sale != '-1' && $search_sale != '-2') {
+if ($search_sale > 0) {
 	$sql .= " AND s.rowid = sc.fk_soc"; // Join for the needed table to filter by sale
-}
-if ($search_sale == -2) {
-	$sql .= " AND sc.fk_user IS NULL";
-} elseif ($search_sale > 0) {
 	$sql .= " AND sc.fk_user = ".((int) $search_sale);
+} elseif ($search_sale == -2) {
+	$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid)";
 }
 $searchCategoryCustomerList = $search_categ_cus ? array($search_categ_cus) : array();;
 $searchCategoryCustomerOperator = 0;
@@ -473,6 +469,7 @@ if ($search_diagles && $search_diagles != '-1') {
 	$label = dol_getIdFromCode($db, $search_diagles, 'cabinetmed_diaglec', 'code', 'label');
 	$sql .= " AND EXISTS (SELECT c.rowid FROM ".MAIN_DB_PREFIX."cabinetmed_cons as c";
 	$sql .= " WHERE c.fk_soc = s.rowid";
+	$sql .= " AND c.entity IN (".getEntity('cabinetmed_cons').")";
 	$sql .= natural_search("c.diaglesprinc", $label);
 	$sql .= ")";
 }
@@ -496,12 +493,6 @@ if ($search_alias) {
 if ($search_nom_only) {
 	$sql .= natural_search("s.nom", $search_nom_only);
 }
-if (! $user->hasRight('societe', 'client', 'voir') && ! $socid)	{
-	$sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = ".((int) $user->id);
-}
-if ($socid && !getDolGlobalString('MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL')) {
-	$sql.= " AND s.rowid = ".((int) $socid);
-}
 if ($search_sale > 0) {
 	$sql.= " AND s.rowid = sc.fk_soc";		// Join for the needed table to filter by sale
 }
@@ -522,7 +513,9 @@ if ($search_categ > 0) {
 	$sql .= " AND cs.fk_categorie = ".((int) $search_categ);
 }
 if ($search_contactid > 0) {
-	$sql .= " AND s.rowid IN (SELECT ec.element_id FROM ".MAIN_DB_PREFIX."element_contact as ec, ".MAIN_DB_PREFIX."c_type_contact as tc WHERE ec.fk_socpeople = ".$search_contactid." AND ec.fk_c_type_contact = tc.rowid AND tc.element='societe')";
+	$sql .= " AND s.rowid IN (SELECT ec.element_id FROM ".MAIN_DB_PREFIX."element_contact as ec, ".MAIN_DB_PREFIX."c_type_contact as tc, ".MAIN_DB_PREFIX."socpeople as sp";
+	$sql .= " WHERE ec.fk_socpeople = sp.rowid AND sp.entity IN (".getEntity('contact').")";
+	$sql .= " AND ec.fk_socpeople = ".$search_contactid." AND ec.fk_c_type_contact = tc.rowid AND tc.element='societe')";
 }
 
 // Add where from extra fields
@@ -530,11 +523,6 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_sql.tpl.php';
 // Add where from hooks
 $parameters = array('socid' => $socid);
 $reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
-if (empty($reshook)) {
-	if ($socid) {
-		$sql .= " AND s.rowid = ".((int) $socid);
-	}
-}
 $sql .= $hookmanager->resPrint;
 
 $sql .= " GROUP BY s.rowid, s.nom, s.client, s.zip, s.town, st.libelle, s.prefix_comm, s.code_client, s.phone, s.fax, s.datec, s.canvas, s.status,";
@@ -677,28 +665,28 @@ $arrayofmassactions =  array(
 	//'presend'=>$langs->trans("SendByMail"),
 );
 //if ($user->hasRight('societe', 'creer')) $arrayofmassactions['createbills']=$langs->trans("CreateInvoiceForThisCustomer");
-if (isModEnabled('category') && $user->hasRight("societe", "creer")) {
+if (isModEnabled('category') && $user->hasRight("societe", "creer") && $user->hasRight('cabinetmed', 'write')) {
 	$arrayofmassactions['preaffecttag'] = img_picto('', 'category', 'class="pictofixedwidth"').$langs->trans("AffectTag");
 }
-if ($user->hasRight("societe", "creer")) {
+if ($user->hasRight("societe", "creer") && $user->hasRight('cabinetmed', 'write')) {
 	$arrayofmassactions['preenable'] = img_picto('', 'stop-circle', 'class="pictofixedwidth"').$langs->trans("SetToStatus", $object->LibStatut($object::STATUS_INACTIVITY));
 }
-if ($user->hasRight("societe", "creer")) {
+if ($user->hasRight("societe", "creer") && $user->hasRight('cabinetmed', 'write')) {
 	$arrayofmassactions['predisable'] = img_picto('', 'stop-circle', 'class="pictofixedwidth"').$langs->trans("SetToStatus", $object->LibStatut($object::STATUS_CEASED));
 }
-if ($user->hasRight("societe", "creer")) {
+if ($user->hasRight("societe", "creer") && $user->hasRight('cabinetmed', 'write')) {
 	$arrayofmassactions['presetcommercial'] = img_picto('', 'user', 'class="pictofixedwidth"').$langs->trans("AllocateCommercial");
 }
 if (GETPOSTINT('nomassaction') || in_array($massaction, array('presend', 'predelete', 'preaffecttag', 'preenable', 'preclose'))) {
 	$arrayofmassactions = array();
 }
-if ($user->hasRight('societe', 'supprimer')) {
+if ($user->hasRight('societe', 'supprimer') && $user->hasRight('cabinetmed', 'write')) {
 	$arrayofmassactions['predelete'] = img_picto('', 'delete', 'class="pictofixedwidth"').$langs->trans("Delete");
 }
 $massactionbutton=$form->selectMassAction('', $arrayofmassactions);
 
 $newcardbutton='';
-if ($user->hasRight('societe', 'creer') && $contextpage != 'poslist') {
+if ($user->hasRight('societe', 'creer') && $user->hasRight('cabinetmed', 'write') && $contextpage != 'poslist') {
 	$typefilter='';
 	$label='MenuNewPatient';
 
