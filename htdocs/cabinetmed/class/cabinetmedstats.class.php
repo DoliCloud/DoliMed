@@ -63,10 +63,10 @@ class CabinetMedStats extends Stats
 		$this->userid = $userid;
 
 		$object=new CabinetmedCons($this->db);
-		$this->from = MAIN_DB_PREFIX.$object->table_element;
+		$this->from = MAIN_DB_PREFIX.$object->table_element.' as c';
 		$this->field='total';
 
-		$this->where=' 1=1';
+		$this->where=' c.entity IN ('.getEntity('cabinetmed_cons').')';
 		if ($this->socid && !getDolGlobalString('MAIN_DISABLE_RESTRICTION_ON_THIRDPARTY_FOR_EXTERNAL')) {
 			$this->where.=" AND fk_soc = ".$this->socid;
 		}

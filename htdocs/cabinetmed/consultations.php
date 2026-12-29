@@ -102,7 +102,8 @@ $extrafields->fetch_name_optionals_label($object->table_element);
 // Security check on the consultation: it must belong to the patient and the patient must be accessible by user
 if ($id > 0) {
 	$result = $object->fetch($id);
-	if ($result <= 0 || ($socid > 0 && $object->fk_soc != $socid)) {
+	$consultationentityids = array_map('intval', explode(',', getEntity('cabinetmed_cons')));
+	if ($result <= 0 || ($socid > 0 && $object->fk_soc != $socid) || !in_array((int) $object->entity, $consultationentityids, true)) {
 		accessforbidden();
 	}
 	// Load the bank lines of payments, so deposit account is known when page is rendered
@@ -115,6 +116,9 @@ if ($id > 0) {
 if (in_array($action, array('add', 'update', 'confirm_delete')) && !$user->hasRight('cabinetmed', 'write')) {
 	accessforbidden();
 }
+$permissiontobankread = $user->hasRight('banque', 'lire') || $user->hasRight('banque', 'consolidate');
+$permissiontoinvoice = $user->hasRight('facture', 'lire') && $user->hasRight('facture', 'creer') && $user->hasRight('facture', 'paiement')
+	&& (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') || $user->hasRight('facture', 'invoice_advance', 'validate'));
 
 // Initialize technical object to manage hooks of page. Note that conf->hooks_modules contains array array
 $hookmanager->initHooks(array('thirdpartycard','consultationcard','globalcard'));
@@ -178,7 +182,29 @@ if (empty($reshook)) {
 	}
 
 	// Delete consultation
-	if (GETPOST("action") == 'confirm_delete' && GETPOST("confirm") == 'yes' && $user->hasRight('societe', 'supprimer')) {
+	if (GETPOST("action") == 'confirm_delete' && GETPOST("confirm") == 'yes') {
+		if (!$user->hasRight('societe', 'supprimer')) {
+			accessforbidden();
+		}
+		$deletebankaccountids = array();
+		$sql = "SELECT b.fk_account FROM ".MAIN_DB_PREFIX."bank_url as bu, ".MAIN_DB_PREFIX."bank as b";
+		$sql .= " WHERE bu.url_id = ".((int) $id)." AND bu.type = 'consultation' AND bu.fk_bank = b.rowid";
+		$resql = $db->query($sql);
+		if (!$resql) {
+			accessforbidden();
+		}
+		while ($obj = $db->fetch_object($resql)) {
+			if ($obj->fk_account > 0) {
+				$deletebankaccountids[] = (int) $obj->fk_account;
+			}
+		}
+		$db->free($resql);
+		if (!empty($deletebankaccountids) && !$user->hasRight('banque', 'modifier')) {
+			accessforbidden();
+		}
+		foreach (array_unique($deletebankaccountids) as $accountid) {
+			restrictedArea($user, 'banque', $accountid, 'bank_account');
+		}
 		$object->fetch($id);
 		$result = $object->delete($user);
 		if ($result >= 0) {
@@ -224,7 +250,7 @@ if (empty($reshook)) {
 			if (! empty($_POST["bankchequeto"]))   $banque['CHQ'] = GETPOSTINT("bankchequeto");
 			if (! empty($_POST["bankcarteto"]))    $banque['CB'] = GETPOSTINT("bankcarteto");
 			if (! empty($_POST["bankespeceto"]))   $banque['LIQ'] = GETPOSTINT("bankespeceto");
-			if (! empty($_POST["banktiersto"]))    $banque['VIR'] = GETPOST("banktiersto");  // Should be always empty
+			if (! empty($_POST["banktiersto"]))    $banque['VIR'] = GETPOSTINT("banktiersto");  // Should be always empty
 
 			unset($object->montant_carte);
 			unset($object->montant_cheque);
@@ -268,8 +294,8 @@ if (empty($reshook)) {
 				$error++;
 				$mesgarray[]=$langs->trans("ErrorFieldRequired", $langs->transnoentities("Amount"));
 			}
-			// If bank module enabled, bank account is required.
-			if (isModEnabled("bank")) {
+			// If bank module enabled and accounts are visible, bank account is required.
+			if (isModEnabled("bank") && $permissiontobankread) {
 				if (! empty($_POST["montant_cheque"]) && (! GETPOST('bankchequeto') || GETPOST('bankchequeto') < 0)) { $error++; $mesgarray[]=$langs->trans("ErrorFieldRequired", $langs->transnoentities("RecBank")); }
 				if (! empty($_POST["montant_carte"])  && (! GETPOST('bankcarteto')  || GETPOST('bankcarteto') < 0)) { $error++; $mesgarray[]=$langs->trans("ErrorFieldRequired", $langs->transnoentities("RecBank")); }
 				if (! empty($_POST["montant_espece"]) && (! GETPOST('bankespeceto') || GETPOST('bankespeceto') < 0)) { $error++; $mesgarray[]=$langs->trans("ErrorFieldRequired", $langs->transnoentities("RecBank")); }
@@ -303,6 +329,76 @@ if (empty($reshook)) {
 			}
 
 
+			$generateinvoice = ($action == 'add' && GETPOST('generateinvoice'));
+			$bankmodifiedbytype = array();
+			$bankaccountids = array();
+			$needbankwrite = false;
+
+			if ($generateinvoice && (getDolGlobalString('SOCIETE_DISABLE_CUSTOMERS') || !getDolGlobalString('CABINETMED_AUTOGENERATE_INVOICE'))) {
+				accessforbidden();
+			}
+			if ($generateinvoice && !$permissiontoinvoice) {
+				accessforbidden();
+			}
+
+			if ($action == 'update') {
+				foreach (array('CHQ', 'CB', 'LIQ', 'VIR') as $key) {
+					$bankmodifiedbytype[$key] = 0;
+					if ($key == 'CHQ' && (
+						price2num($oldconsult->montant_cheque, 'MT') != price2num(GETPOST('montant_cheque'), 'MT')
+						|| (GETPOSTISSET('banque') && $oldconsult->banque != trim(GETPOST('banque')))
+						|| (GETPOSTISSET('num_cheque') && $oldconsult->num_cheque != trim(GETPOST('num_cheque')))
+						|| (GETPOSTISSET('bankchequeto') && ((int) ($oldconsult->bank['CHQ']['account_id'] ?? 0)) != GETPOSTINT('bankchequeto'))
+					)) {
+						$bankmodifiedbytype[$key] = 1;
+					}
+					if ($key == 'CB' && (
+						price2num($oldconsult->montant_carte, 'MT') != price2num(GETPOST('montant_carte'), 'MT')
+						|| (GETPOSTISSET('bankcarteto') && ((int) ($oldconsult->bank['CB']['account_id'] ?? 0)) != GETPOSTINT('bankcarteto'))
+					)) {
+						$bankmodifiedbytype[$key] = 1;
+					}
+					if ($key == 'LIQ' && (
+						price2num($oldconsult->montant_espece, 'MT') != price2num(GETPOST('montant_espece'), 'MT')
+						|| (GETPOSTISSET('bankespeceto') && ((int) ($oldconsult->bank['LIQ']['account_id'] ?? 0)) != GETPOSTINT('bankespeceto'))
+					)) {
+						$bankmodifiedbytype[$key] = 1;
+					}
+					if ($key == 'VIR' && (
+						price2num($oldconsult->montant_tiers, 'MT') != price2num(GETPOST('montant_tiers'), 'MT')
+						|| (GETPOSTISSET('banktiersto') && ((int) ($oldconsult->bank['VIR']['account_id'] ?? 0)) != GETPOSTINT('banktiersto'))
+					)) {
+						$bankmodifiedbytype[$key] = 1;
+					}
+
+					$hasbankdelete = (!empty($object->bank[$key]['bank_id']) && empty($object->bank[$key]['rappro']));
+					$hasbankinsert = (isModEnabled('bank') && !empty($banque[$key]) && $banque[$key] > 0 && isset($amount[$key]));
+					if ($bankmodifiedbytype[$key] && ($hasbankdelete || $hasbankinsert)) {
+						$needbankwrite = true;
+						if ($hasbankdelete && !empty($object->bank[$key]['account_id'])) {
+							$bankaccountids[] = (int) $object->bank[$key]['account_id'];
+						}
+						if ($hasbankinsert) {
+							$bankaccountids[] = (int) $banque[$key];
+						}
+					}
+				}
+			} elseif (isModEnabled('bank')) {
+				foreach ($banque as $key => $accountid) {
+					if ($accountid > 0 && isset($amount[$key]) && (!$generateinvoice || $amount[$key] > 0)) {
+						$needbankwrite = true;
+						$bankaccountids[] = (int) $accountid;
+					}
+				}
+			}
+			if ($needbankwrite && !$user->hasRight('banque', 'modifier')) {
+				accessforbidden();
+			}
+			// Check account access before any consultation or financial record is written.
+			foreach (array_unique($bankaccountids) as $accountid) {
+				restrictedArea($user, 'banque', $accountid, 'bank_account');
+			}
+
 			$db->begin();
 
 			if (! $error) {
@@ -316,7 +412,7 @@ if (empty($reshook)) {
 					if (! $error) {
 						$soc->fetch($object->fk_soc);
 
-						if (GETPOST('generateinvoice')) {
+						if ($generateinvoice) {
 							include_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 							include_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 
@@ -375,10 +471,22 @@ if (empty($reshook)) {
 									''
 									);
 
-								$result = $invoice->validate($user);
-								if ($result > 0) {
+								if ($result <= 0) {
+									$error++;
+									$object->error = $invoice->error;
+								} else {
+									$result = $invoice->validate($user);
+									if ($result <= 0) {
+										$error++;
+										$object->error = $invoice->error;
+									}
+								}
+								if ($result > 0 && !$error) {
 									// Enter payment
 									foreach (array('CHQ','CB','LIQ','VIR') as $key) {
+										if ($error) {
+											break;
+										}
 										$tmpamount=0;
 										if ($key == 'CHQ') $tmpamount = $object->montant_cheque;
 										if ($key == 'CB')  $tmpamount = $object->montant_carte;
@@ -396,25 +504,23 @@ if (empty($reshook)) {
 										$paiement->note         = '';
 										$paiement->note_private = '';
 
-										if (! $error) {
-											$paiement_id = $paiement->create($user, 1);
-											if ($paiement_id < 0) {
-												setEventMessages($paiement->error, $paiement->errors, 'errors');
-												$error++;
-											}
+										$paiement_id = $paiement->create($user, 1);
+										if ($paiement_id <= 0) {
+											setEventMessages($paiement->error, $paiement->errors, 'errors');
+											$error++;
 										}
 
 										// Create entry into bank account for the payment
 										if (! $error) {
-											if (isModEnabled("bank") && isset($banque[$key]) && $banque[$key] > 0) {
+											if (isModEnabled("bank") && isset($banque[$key]) && $banque[$key] > 0 && isset($amount[$key])) {
 												$label='(CustomerInvoicePayment)';
 												if ((float) DOL_VERSION >= 13) {
 													$accountancycode = getDolGlobalString('CABINETMED_ACCOUNTANCY_CODE_FOR_CONSULTATION');
-													$result=$paiement->addPaymentToBank($user, 'payment', $label, $banque[$key], $soc->name, $object->banque, $accountancycode);
+													$result=$paiement->addPaymentToBank($user, 'payment', $label, $banque[$key], $soc->name, $object->banque, 0, $accountancycode);
 												} else {
 													$result=$paiement->addPaymentToBank($user, 'payment', $label, $banque[$key], $soc->name, $object->banque);
 												}
-												if ($result < 0) {
+												if ($result <= 0) {
 													setEventMessages($paiement->error, $paiement->errors, 'errors');
 													$error++;
 												}
@@ -422,35 +528,41 @@ if (empty($reshook)) {
 										}
 									}
 								}
-							} else {
+							} elseif (!$error) {
 								$error++;
 								$object->error = $invoice->error;
 							}
 						} else {
 							// Create direct entry into bank account
 							foreach (array('CHQ','CB','LIQ','VIR') as $key) {
-								if (isModEnabled("bank") && isset($banque[$key]) && $banque[$key] > 0) {
+								if ($error) {
+									break;
+								}
+								if (isModEnabled("bank") && isset($banque[$key]) && $banque[$key] > 0 && isset($amount[$key])) {
 									//var_dump($key.' '.$banque[$key].' '.$soc->name.' '.$object->banque);exit;
 									$bankaccount=new Account($db);
 									$result=$bankaccount->fetch($banque[$key]);
 									// fetch() returns 0 if bank account is not visible into current entity
 									if ($result <= 0) {
-										accessforbidden('Bank account not allowed');
-									}
-									if ($key == 'CHQ') {
-										$lineid=$bankaccount->addline($datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], $object->num_cheque, '', $user, $soc->name, $object->banque);
-									} else {
-										$lineid=$bankaccount->addline($datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], '', '', $user, $soc->name, '');
-									}
-									if ($lineid <= 0) {
 										$error++;
-										$object->error=$bankaccount->error;
+										$object->error = $bankaccount->error;
+									} else {
+										if ($key == 'CHQ') {
+											$lineid=$bankaccount->addline($datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], $object->num_cheque, '', $user, $soc->name, $object->banque);
+										} else {
+											$lineid=$bankaccount->addline($datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], '', '', $user, $soc->name, '');
+										}
+										if ($lineid <= 0) {
+											$error++;
+											$object->error=$bankaccount->error;
+										}
 									}
 									if (! $error) {
 										$result1=$bankaccount->add_url_line($lineid, $object->id, dol_buildpath('/cabinetmed/consultations.php', 1).'?action=edit&token='.newToken().'&socid='.$object->fk_soc.'&id=', 'Consultation', 'consultation');
 										$result2=$bankaccount->add_url_line($lineid, $object->fk_soc, '', $soc->name, 'company');
 										if ($result1 <= 0 || $result2 <= 0) {
 											$error++;
+											$object->error = $bankaccount->error;
 										}
 									}
 								}
@@ -468,22 +580,12 @@ if (empty($reshook)) {
 					}
 
 					if (! $error) {
-						foreach (array('CHQ','CB','LIQ','THIRD') as $key) {
-							$bankmodified=0;
+						foreach (array('CHQ','CB','LIQ','VIR') as $key) {
+							if ($error) {
+								break;
+							}
 
-							if ($key == 'CHQ' &&
-							(price2num($oldconsult->montant_cheque, 'MT') != price2num($_POST["montant_cheque"], 'MT') ||
-							$oldconsult->banque != trim($_POST["banque"]) ||
-							$oldconsult->num_cheque != trim($_POST["num_cheque"]) ||
-							($oldconsult->bank['CHQ']['account_id'] ?? '') != $_POST["bankchequeto"])) $bankmodified=1;
-							if ($key == 'CB' &&
-							(price2num($oldconsult->montant_carte, 'MT') != price2num($_POST["montant_carte"], 'MT') ||
-							($oldconsult->bank['CB']['account_id'] ?? '') != $_POST["bankcarteto"])) $bankmodified=1;
-							if ($key == 'LIQ' &&
-							(price2num($oldconsult->montant_espece, 'MT') != price2num($_POST["montant_espece"], 'MT') ||
-							($oldconsult->bank['LIQ']['account_id'] ?? '') != $_POST["bankespeceto"])) $bankmodified=1;
-							if ($key == 'VIR' &&
-							(price2num($oldconsult->montant_tiers, 'MT') != price2num($_POST["montant_tiers"], 'MT'))) $bankmodified=1;
+							$bankmodified = $bankmodifiedbytype[$key];
 
 							if (isModEnabled("bank") && $bankmodified) {
 								// TODO Check if cheque is already into a receipt
@@ -497,28 +599,49 @@ if (empty($reshook)) {
 
 							// If we changed bank informations for this key
 							if ($bankmodified) {
+								if (!empty($object->bank[$key]['bank_id']) && !empty($object->bank[$key]['rappro'])) {
+									$error++;
+									$object->error = $langs->trans('ErrorDeleteNotPossibleLineIsConsolidated');
+								}
 								// If consult has a bank id for this key, we remove it
-								if (!empty($object->bank[$key]['bank_id']) && empty($object->bank[$key]['rappro'])) {
+								if (!$error && !empty($object->bank[$key]['bank_id']) && empty($object->bank[$key]['rappro'])) {
 									$bankaccountline=new AccountLine($db);
 									$result=$bankaccountline->fetch($object->bank[$key]['bank_id']);
-									$bank_chq=$bankaccountline->bank_chq;
-									$fk_bordereau=$bankaccountline->fk_bordereau;
-									$bankaccountline->delete($user);
+									if ($result <= 0) {
+										$error++;
+										$object->error = $bankaccountline->error;
+									} else {
+										$bank_chq=$bankaccountline->bank_chq;
+										$fk_bordereau=$bankaccountline->fk_bordereau;
+										$result=$bankaccountline->delete($user);
+										if ($result <= 0) {
+											$error++;
+											$object->error = $bankaccountline->error;
+										}
+									}
 								}
 
-								if (isModEnabled("bank") && isset($banque[$key]) && $banque[$key] > 0) {
+								if (!$error && isModEnabled("bank") && isset($banque[$key]) && $banque[$key] > 0 && isset($amount[$key])) {
 									$bankaccount=new Account($db);
 									$result=$bankaccount->fetch($banque[$key]);
 									// fetch() returns 0 if bank account is not visible into current entity
 									if ($result <= 0) {
-										accessforbidden('Bank account not allowed');
-									}
-									if ($key == 'CHQ') $lineid=$bankaccount->addline($object->datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], $object->num_cheque, '', $user, $soc->name, $object->banque);
-									else $lineid=$bankaccount->addline($object->datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], '', '', $user, $soc->name, '');
-									$result1=$bankaccount->add_url_line($lineid, $object->id, dol_buildpath('/cabinetmed/consultations.php', 1).'?action=edit&token='.newToken().'&socid='.$object->fk_soc.'&id=', 'Consultation', 'consultation');
-									$result2=$bankaccount->add_url_line($lineid, $object->fk_soc, '', $soc->name, 'company');
-									if ($lineid <= 0 || $result1 <= 0 || $result2 <= 0) {
 										$error++;
+										$object->error = $bankaccount->error;
+									} else {
+										if ($key == 'CHQ') $lineid=$bankaccount->addline($object->datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], $object->num_cheque, '', $user, $soc->name, $object->banque);
+										else $lineid=$bankaccount->addline($object->datecons, $key, $langs->trans("CustomerInvoicePayment"), $amount[$key], '', '', $user, $soc->name, '');
+										if ($lineid <= 0) {
+											$error++;
+											$object->error = $bankaccount->error;
+										} else {
+											$result1=$bankaccount->add_url_line($lineid, $object->id, dol_buildpath('/cabinetmed/consultations.php', 1).'?action=edit&token='.newToken().'&socid='.$object->fk_soc.'&id=', 'Consultation', 'consultation');
+											$result2=$bankaccount->add_url_line($lineid, $object->fk_soc, '', $soc->name, 'company');
+											if ($result1 <= 0 || $result2 <= 0) {
+												$error++;
+												$object->error = $bankaccount->error;
+											}
+										}
 									}
 								}
 							}
@@ -1054,7 +1177,7 @@ if (! ($socid > 0)) {
 		$sql.= " AND (proprio LIKE '%".$db->escape($user->lastname)."%' OR label LIKE '%".$db->escape($user->lastname)."%')";
 		$sql.= " ORDER BY label";
 		//print $sql;
-		$resql=$db->query($sql);
+		$resql = ($permissiontobankread ? $db->query($sql) : false);
 		if ($resql) {
 			$num=$db->num_rows($resql);
 			$i=0;
@@ -1072,7 +1195,7 @@ if (! ($socid > 0)) {
 		// Payment area
 		print '<table class="notopnoleftnoright centpercent" id="paymentsbox">';
 
-		if (!getDolGlobalString("SOCIETE_DISABLE_CUSTOMERS") && getDolGlobalString("CABINETMED_AUTOGENERATE_INVOICE")) {
+		if (!getDolGlobalString("SOCIETE_DISABLE_CUSTOMERS") && getDolGlobalString("CABINETMED_AUTOGENERATE_INVOICE") && $permissiontoinvoice) {
 			print '<tr><td></td><td>';
 			if ($object->id > 0 && ! $error) {
 				print '<input name="generateinvoice" type="checkbox" disabled="disabled"> <span class="opacitymedium">'.$langs->trans("GenerateInvoiceAndPayment").'</span><span class="hideonsmartphone"> - '.$langs->trans("YouMustEditInvoiceManually").'</span>';
@@ -1088,7 +1211,7 @@ if (! ($socid > 0)) {
 		print '<input type="text" class="flat" name="montant_cheque" id="idmontant_cheque" value="'.($object->montant_cheque!=''?price($object->montant_cheque):'').'" size="4"';
 		print ' placeholder="'.($conf->currency != $langs->getCurrencySymbol($conf->currency) ? $langs->getCurrencySymbol($conf->currency) : '').'"';
 		print '>';
-		if (isModEnabled("bank")) {
+		if (isModEnabled("bank") && $permissiontobankread) {
 			print ' &nbsp; ';
 			if (((float) DOL_VERSION) >= 24.0) {
 				$form->select_comptes(GETPOST('bankchequeto')?GETPOST('bankchequeto'):(empty($object->bank['CHQ']['account_id']) ? $defaultbankaccountchq : $object->bank['CHQ']['account_id']), 'bankchequeto', 2, '(courant:=:1)', $langs->trans("RecBank"), '', 0, 'maxwidth200');
@@ -1124,7 +1247,7 @@ if (! ($socid > 0)) {
 		print '<input type="text" class="flat" name="montant_carte" id="idmontant_carte" value="'.($object->montant_carte != '' ? price($object->montant_carte):'').'" size="4"';
 		print ' placeholder="'.($conf->currency != $langs->getCurrencySymbol($conf->currency) ? $langs->getCurrencySymbol($conf->currency) : '').'"';
 		print '>';
-		if (isModEnabled("bank")) {
+		if (isModEnabled("bank") && $permissiontobankread) {
 			print ' &nbsp; ';
 			if (((float) DOL_VERSION) >= 24.0) {
 				$form->select_comptes(GETPOST('bankcarteto')?GETPOST('bankcarteto'):(empty($object->bank['CB']['account_id']) ? $defaultbankaccountchq : $object->bank['CB']['account_id']), 'bankcarteto', 2, '(courant:=:1)', $langs->trans("RecBank"), '', 0, 'maxwidth200');
@@ -1143,7 +1266,7 @@ if (! ($socid > 0)) {
 		print '<input type="text" class="flat" name="montant_espece" id="idmontant_espece" value="'.($object->montant_espece!=''?price($object->montant_espece):'').'" size="4"';
 		print ' placeholder="'.($conf->currency != $langs->getCurrencySymbol($conf->currency) ? $langs->getCurrencySymbol($conf->currency) : '').'"';
 		print '>';
-		if (isModEnabled("bank")) {
+		if (isModEnabled("bank") && $permissiontobankread) {
 			print ' &nbsp; ';
 			if (((float) DOL_VERSION) >= 24.0) {
 				$form->select_comptes(GETPOST('bankespeceto')?GETPOST('bankespeceto'):(empty($object->bank['LIQ']['account_id']) ? $defaultbankaccountliq : $object->bank['LIQ']['account_id']), 'bankespeceto', 2, '(courant:=:2)', $langs->trans("RecBank"));
@@ -1162,7 +1285,7 @@ if (! ($socid > 0)) {
 		print '<input type="text" class="flat" name="montant_tiers" id="idmontant_tiers" value="'.($object->montant_tiers!=''?price($object->montant_tiers):'').'" size="4"';
 		print ' placeholder="'.($conf->currency != $langs->getCurrencySymbol($conf->currency) ? $langs->getCurrencySymbol($conf->currency) : '').'"';
 		print '>';
-		if (isModEnabled("bank") and getDolGlobalString('CABINETMED_SHOW_VIR_BANK')) {
+		if (isModEnabled("bank") && $permissiontobankread && getDolGlobalString('CABINETMED_SHOW_VIR_BANK')) {
 			print ' &nbsp; ';
 			if (((float) DOL_VERSION) >= 20.0) {
 				$form->select_comptes(GETPOST('banktiersto')?GETPOST('banktiersto'):(empty($object->bank['CB']['account_id']) ? $defaultbankaccountchq : $object->bank['CB']['account_id']), 'banktiersto', 2, 'courant = 1', $langs->trans("RecBank"), '', 0, 'maxwidth200');
@@ -1359,6 +1482,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 	$sql.= " FROM ".MAIN_DB_PREFIX."cabinetmed_cons as t";
 	$sql.= " LEFT JOIN ".MAIN_DB_PREFIX."cabinetmed_cons_extrafields as ef ON ef.fk_object = t.rowid";
 	$sql.= " WHERE t.fk_soc = ".$socid;
+	$sql.= " AND t.entity IN (".getEntity('cabinetmed_cons').")";
 	// Add where from extra fields
 	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_sql.tpl.php';
 	// Add where from hooks
@@ -1479,7 +1603,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 				if (price2num($obj->montant_cheque) > 0) {
 					if ($foundamount) print ' + ';
 					print $langs->trans("Cheque");
-					if (isModEnabled("bank") && !empty($object->bank['CHQ']['account_id'])) {
+					if (isModEnabled("bank") && $permissiontobankread && !empty($object->bank['CHQ']['account_id'])) {
 						$bank=new Account($db);
 						$bank->fetch($object->bank['CHQ']['account_id']);
 						print '&nbsp;('.$bank->getNomUrl(0, 'transactions').')';
@@ -1489,7 +1613,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 				if (price2num($obj->montant_espece) > 0) {
 					if ($foundamount) print ' + ';
 					print $langs->trans("Cash");
-					if (isModEnabled("bank") && !empty($object->bank['LIQ']['account_id'])) {
+					if (isModEnabled("bank") && $permissiontobankread && !empty($object->bank['LIQ']['account_id'])) {
 						$bank=new Account($db);
 						$bank->fetch($object->bank['LIQ']['account_id']);
 						print '&nbsp;('.$bank->getNomUrl(0, 'transactions').')';
@@ -1499,7 +1623,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 				if (price2num($obj->montant_carte) > 0) {
 					if ($foundamount) print ' + ';
 					print $langs->trans("CreditCard");
-					if (isModEnabled("bank") && !empty($object->bank['CB']['account_id'])) {
+					if (isModEnabled("bank") && $permissiontobankread && !empty($object->bank['CB']['account_id'])) {
 						$bank=new Account($db);
 						$bank->fetch($object->bank['CB']['account_id']);
 						print '&nbsp;('.$bank->getNomUrl(0, 'transactions').')';
@@ -1509,7 +1633,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 				if (price2num($obj->montant_tiers) > 0) {
 					if ($foundamount) print ' + ';
 					print $langs->trans("PaymentTypeThirdParty");
-					if (isModEnabled("bank") && !empty($object->bank['OTH']['account_id'])) {
+					if (isModEnabled("bank") && $permissiontobankread && !empty($object->bank['OTH']['account_id'])) {
 						$bank=new Account($db);
 						$bank->fetch($object->bank['OTH']['account_id']);
 						print '&nbsp;('.$bank->getNomUrl(0, 'transactions').')';
@@ -1529,7 +1653,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 
 			print '<td class="nowraponall">';
 			print '<a class="reposition editfielda" href="'.$_SERVER["PHP_SELF"].'?socid='.$obj->fk_soc.'&id='.$obj->rowid.'&action=edit&token='.newToken().'">'.img_edit().'</a>';
-			if ($user->hasRight('societe', 'supprimer')) {
+			if ($user->hasRight('cabinetmed', 'write') && $user->hasRight('societe', 'supprimer')) {
 				print ' &nbsp; ';
 				print '<a href="'.$_SERVER["PHP_SELF"].'?socid='.$obj->fk_soc.'&id='.$obj->rowid.'&action=delete&token='.newToken().'">'.img_delete().'</a>';
 			}

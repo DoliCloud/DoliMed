@@ -65,7 +65,7 @@ class modCabinetMed extends DolibarrModules
 		$this->editor_url = 'https://www.dolimed.com';
 
 		// Possible values for version are: 'development', 'experimental', 'dolibarr' or version
-		$this->version = '24.1';
+		$this->version = '24.2';
 		// Key used in llx_const table to save module status enabled/disabled (where MYMODULE is value of property name of module in uppercase)
 		$this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
 		// Name of image file used for this module.
@@ -635,6 +635,7 @@ class modCabinetMed extends DolibarrModules
 			return 0;
 		}
 
+		$entitybackfill = (getDolGlobalString('CABINETMED_ENTITY_BACKFILL_24_2') != '1');
 		$sql = array(
 		"UPDATE ".MAIN_DB_PREFIX."c_typent          set active=1 where module = 'cabinetmed'",
 		"UPDATE ".MAIN_DB_PREFIX."c_forme_juridique set active=1 where module = 'cabinetmed'",
@@ -643,6 +644,13 @@ class modCabinetMed extends DolibarrModules
 		"UPDATE ".MAIN_DB_PREFIX."c_forme_juridique set active=0 where module != 'cabinetmed' OR module IS NULL",
 		"UPDATE ".MAIN_DB_PREFIX."c_type_contact    set active=0 where element='societe' and source='external' and (module != 'cabinetmed' OR module IS NULL)"
 		);
+		if ($entitybackfill) {
+			$markername = $this->db->encrypt('CABINETMED_ENTITY_BACKFILL_24_2');
+			$markervalue = $this->db->encrypt('1');
+			array_unshift($sql, "UPDATE ".MAIN_DB_PREFIX."cabinetmed_cons as c SET entity = (SELECT s.entity FROM ".MAIN_DB_PREFIX."societe as s WHERE s.rowid = c.fk_soc) WHERE c.entity = 1 AND EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."societe as s WHERE s.rowid = c.fk_soc AND s.entity <> 1)");
+			$sql[] = "DELETE FROM ".MAIN_DB_PREFIX."const WHERE name = ".$markername." AND entity = 0";
+			$sql[] = "INSERT INTO ".MAIN_DB_PREFIX."const (name, value, type, visible, entity) VALUES (".$markername.", ".$markervalue.", 'chaine', 0, 0)";
+		}
 
 		$ignoreerror=1;
 		$sqlwithignoreerror="INSERT INTO ".MAIN_DB_PREFIX."document_model set nom='generic_odt', type='company', libelle='ODT templates', description='COMPANY_ADDON_PDF_ODT_PATH'";
@@ -654,7 +662,12 @@ class modCabinetMed extends DolibarrModules
 		$sqlwithignoreerror="INSERT INTO ".MAIN_DB_PREFIX."document_model (nom, type, libelle, description, entity) VALUES ('medicalrecord', 'company', 'Dossier médical', '', ".((int) $conf->entity).")";
 		$this->db->query($sqlwithignoreerror, $ignoreerror);
 
-		return $this->_init($sql, $options);
+		$result = $this->_init($sql, $options);
+		if ($result > 0 && $entitybackfill) {
+			// The persistent marker was written in the transaction above.
+			$conf->global->CABINETMED_ENTITY_BACKFILL_24_2 = '1';
+		}
+		return $result;
 	}
 
 	/**

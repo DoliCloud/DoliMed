@@ -248,7 +248,8 @@ if ($resql) {
 $sql = "SELECT c.rowid, c.rowid as ref, c.datecons, c.tms as datem, s.rowid as socid, s.nom as name, s.client, s.fournisseur, s.canvas, s.status as status";
 $sql.= " FROM ".MAIN_DB_PREFIX."societe as s, ".MAIN_DB_PREFIX."cabinetmed_cons as c";
 if (! $user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
-$sql.= ' WHERE c.fk_soc = s.rowid AND c.entity IN ('.getEntity('societe', 1).')';
+$sql.= ' WHERE c.fk_soc = s.rowid AND c.entity IN ('.getEntity('cabinetmed_cons', 1).')';
+$sql.= ' AND s.entity IN ('.getEntity('societe', 1).')';
 if (! $user->hasRight('societe', 'client', 'voir') && ! $socid) $sql.= " AND s.rowid = sc.fk_soc AND sc.fk_user = " .$user->id;
 if ($socid)	$sql.= " AND s.rowid = ".$socid;
 //if (!$user->hasRight('fournisseur', 'lire')) $sql.=" AND (s.fournisseur <> 1 OR s.client <> 0)";

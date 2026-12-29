@@ -210,7 +210,8 @@ $sql.= " ".MAIN_DB_PREFIX."cabinetmed_cons as c";
 $sql.= " LEFT JOIN ".MAIN_DB_PREFIX."cabinetmed_cons_extrafields as ef ON ef.fk_object = c.rowid";
 $sql.= ", ".MAIN_DB_PREFIX."c_stcomm as st";
 $sql.= " WHERE s.fk_stcomm = st.id AND c.fk_soc = s.rowid";
-$sql.= ' AND c.entity IN ('.getEntity('societe', 1).')';
+$sql.= ' AND c.entity IN ('.getEntity('cabinetmed_cons', 1).')';
+$sql.= ' AND s.entity IN ('.getEntity('societe', 1).')';
 if ($search_datecons > 0) {
 	$sql.=" AND c.datecons = '".$db->idate($search_datecons)."'";
 }

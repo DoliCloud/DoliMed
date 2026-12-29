@@ -46,6 +46,7 @@ require_once DOL_DOCUMENT_ROOT."/core/class/html.formother.class.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/report.lib.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/date.lib.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/files.lib.php";
+require_once DOL_DOCUMENT_ROOT."/core/lib/security2.lib.php";
 
 /**
  * @var Conf $conf
@@ -95,6 +96,7 @@ $sql.= " s.nom as name";
 $sql.= " FROM ".MAIN_DB_PREFIX."cabinetmed_cons as f, ".MAIN_DB_PREFIX."societe as s";
 $sql.= " WHERE f.fk_soc = s.rowid";
 $sql.= " AND s.entity IN (".getEntity('societe').")";
+$sql.= " AND f.entity IN (".getEntity('cabinetmed_cons').")";
 if (!$user->hasRight('societe', 'client', 'voir')) {
 	$sql.= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = s.rowid AND sc.fk_user = ".((int) $user->id).")";
 }
@@ -192,9 +194,9 @@ if ((float) DOL_VERSION < 12) {
 	require_once $dir.$file;
 	$objmodel = new $classname($db);
 
-	$dirname=$conf->cabinetmed->dir_temp;
+	$dirname=$conf->cabinetmed->dir_temp.'/'.((int) $user->id);
 	$filename='export_'.dol_sanitizeFileName($user->lastname).($year?'_'.$year:'').'.xlsx';
-	$outputfile=$dirname."/".$filename;
+	$outputfile=$dirname."/".dol_substr($filename, 0, -5).'_'.getRandomPassword(true).'.xlsx';
 	dol_mkdir($dirname);
 	$outputlangs = dol_clone($langs, 1);
 
@@ -419,9 +421,9 @@ if ((float) DOL_VERSION < 12) {
 	require_once $dir.$file;
 	$objmodel = new $classname($db);
 
-	$dirname=$conf->cabinetmed->dir_temp;
+	$dirname=$conf->cabinetmed->dir_temp.'/'.((int) $user->id);
 	$filename='export_'.dol_sanitizeFileName($user->lastname).($year?'_'.$year:'').'.xlsx';
-	$outputfile=$dirname."/".$filename;
+	$outputfile=$dirname."/".dol_substr($filename, 0, -5).'_'.getRandomPassword(true).'.xlsx';
 	dol_mkdir($dirname);
 	$outputlangs = dol_clone($langs, 1);
 
@@ -660,5 +662,6 @@ flush();
 
 $result=readfile($outputfile);
 if (! $result) print 'File '.$outputfile.' was empty.';
+dol_delete_file($outputfile, 1, 1);
 
 $db->close();

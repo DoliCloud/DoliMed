@@ -277,7 +277,27 @@ class ActionsCabinetmed
 	 */
 	public function downloadDocument($parameters, &$object, &$action, $hookmanager)
 	{
-		global $langs, $user;
+		global $conf, $langs, $user;
+
+		$modulepart = (string) ($parameters['modulepart'] ?? '');
+		$originalfile = (string) ($parameters['original_file'] ?? '');
+		$fullpath = str_replace('\\', '/', dol_osencode((string) ($parameters['fullpath_original_file'] ?? '')));
+		$tempdir = rtrim(str_replace('\\', '/', dol_osencode($conf->cabinetmed->dir_temp)), '/').'/';
+		$is_tempfile = ($fullpath !== '' && strpos($fullpath, $tempdir) === 0);
+
+		if ($is_tempfile || in_array($modulepart, array('cabinetmed_temp', 'cabinetmed_user_temp'), true)) {
+			$allow = false;
+			if ($modulepart == 'cabinetmed_user_temp' && $is_tempfile && $originalfile !== ''
+				&& $originalfile === dol_basename($originalfile) && !in_array($originalfile, array('.', '..'), true)) {
+				$userdir = $tempdir.((int) $user->id).'/';
+				$allow = (strpos($fullpath, $userdir) === 0);
+			}
+			if (!$allow) {
+				$this->errors[] = $langs->trans('NotEnoughPermissions');
+				return -1;
+			}
+			return 0;
+		}
 
 		if (!in_array($parameters['modulepart'], array('societe', 'company', 'thirdparty')) || $user->hasRight('cabinetmed', 'read')) {
 			return 0;
@@ -657,23 +677,58 @@ class ActionsCabinetmed
 	 * @param   mixed	$object      	Object patient we keep
 	 * @param   string	$action      	'add', 'update', 'view'
 	 * @param   string	$hookmanager  	'add', 'update', 'view'
-	 * @return bool						True=SQL success, False=SQL error
+	 * @return int							0=SQL success, -1=SQL error or access refused
 	 */
 	public function replaceThirdparty($parameters, &$object, &$action, &$hookmanager)
 	{
-		global $db;
+		global $db, $langs, $user;
 
-		$origin_id = $parameters['soc_origin'];
-		$dest_id = $parameters['soc_dest'];
+		$origin_id = (int) $parameters['soc_origin'];
+		$dest_id = (int) $parameters['soc_dest'];
 
 		$oldpatienttodelete = new Patient($db);
-		$oldpatienttodelete->fetch($origin_id);
+		$destpatient = new Patient($db);
+
+		if ($origin_id <= 0 || $dest_id <= 0 || $origin_id == $dest_id || !$user->hasRight('cabinetmed', 'write')) {
+			$this->error = $langs->trans('NotEnoughPermissions');
+			$this->errors[] = $this->error;
+			return -1;
+		}
+		// Check access to both thirdparties without terminating the caller inside the hook.
+		if (restrictedArea($user, 'societe', $origin_id, '&societe', '', 'fk_soc', 'rowid', 0, 1, 'read') <= 0
+			|| restrictedArea($user, 'societe', $dest_id, '&societe', '', 'fk_soc', 'rowid', 0, 1, 'read') <= 0) {
+			$this->error = $langs->trans('NotEnoughPermissions');
+			$this->errors[] = $this->error;
+			return -1;
+		}
+		if ($oldpatienttodelete->fetch($origin_id) <= 0 || $destpatient->fetch($dest_id) <= 0) {
+			$this->error = $langs->trans('ErrorRecordNotFound');
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		// Do not leave consultations behind when the origin thirdparty is deleted.
+		$sql = "SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."cabinetmed_cons as c";
+		$sql .= " WHERE c.fk_soc = ".((int) $origin_id)." AND c.entity NOT IN (".getEntity('cabinetmed_cons').")";
+		$resql = $db->query($sql);
+		if (!$resql) {
+			$this->error = $db->lasterror();
+			$this->errors[] = $this->error;
+			return -1;
+		}
+		$obj = $db->fetch_object($resql);
+		$db->free($resql);
+		if (!$obj || $obj->nb > 0) {
+			$this->error = $langs->trans('NotEnoughPermissions');
+			$this->errors[] = $this->error;
+			return -1;
+		}
 
 
 		$ok = 1;
 
 		if ($ok) {
-			$sql = "UPDATE ".MAIN_DB_PREFIX."cabinetmed_cons SET fk_soc = ".((int) $dest_id)." WHERE fk_soc = ".((int) $origin_id);
+			$sql = "UPDATE ".MAIN_DB_PREFIX."cabinetmed_cons SET fk_soc = ".((int) $dest_id)." WHERE fk_soc = ".((int) $origin_id)." AND entity IN (".getEntity('cabinetmed_cons').")";
 			if (!$db->query($sql)) {
 				$ok=0;
 			}
@@ -708,9 +763,11 @@ class ActionsCabinetmed
 
 
 		if ($ok) {
-			return true;
+			return 0;
 		} else {
-			return false;
+			$this->error = $db->lasterror();
+			$this->errors[] = ($this->error ? $this->error : $langs->trans('Error'));
+			return -1;
 		}
 	}
 

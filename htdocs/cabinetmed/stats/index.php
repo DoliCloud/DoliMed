@@ -86,7 +86,7 @@ $form=new Form($db);
 llxHeader();
 
 $title=$langs->trans("Statistics");
-$dir=$conf->cabinetmed->dir_temp;
+$dir=$conf->cabinetmed->dir_temp.'/'.((int) $user->id);
 
 print_fiche_titre($title, '');
 
@@ -103,7 +103,7 @@ $data = $stats->getNbByMonthWithPrevYear($endyear, $startyear);
 //var_dump($data);
 
 $filenamenb = $dir."/outcomesnbinyear-".$year.".png";
-$fileurlnb = DOL_URL_ROOT.'/viewimage.php?modulepart=cabinetmed_temp&amp;file=outcomesnbinyear-'.$year.'.png';
+$fileurlnb = DOL_URL_ROOT.'/viewimage.php?modulepart=cabinetmed_user_temp&amp;file=outcomesnbinyear-'.$year.'.png';
 
 $px1 = new DolGraph();
 $mesg = $px1->isGraphKo();
@@ -133,7 +133,7 @@ $data = $stats->getAmountByMonthWithPrevYear($endyear, $startyear);
 // $data = array(array('Lib',val1,val2,val3),...)
 
 $filenameamount = $dir."/outcomesamountinyear-".$year.".png";
-$fileurlamount = DOL_URL_ROOT.'/viewimage.php?modulepart=cabinetmed_temp&amp;file=outcomesamountinyear-'.$year.'.png';
+$fileurlamount = DOL_URL_ROOT.'/viewimage.php?modulepart=cabinetmed_user_temp&amp;file=outcomesamountinyear-'.$year.'.png';
 
 $px2 = new DolGraph();
 $mesg = $px2->isGraphKo();

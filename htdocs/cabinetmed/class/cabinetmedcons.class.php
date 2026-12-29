@@ -162,8 +162,13 @@ class CabinetmedCons extends CommonObject
 		// Check parameters
 		// Put here code to add control on parameters values
 
+		if (!isset($this->entity)) {
+			$this->entity = 1;
+		}
+
 		// Insert request
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."cabinetmed_cons(";
+		$sql.= "entity,";
 		$sql.= "fk_soc,";
 		$sql.= "fk_user,";
 		$sql.= "datecons,";
@@ -189,6 +194,7 @@ class CabinetmedCons extends CommonObject
 		$sql.= "fk_agenda,";
 		$sql.= "fk_user_creation";
 		$sql.= ") VALUES (";
+		$sql.= " ".((int) $this->entity).",";
 		$sql.= " ".(! isset($this->fk_soc)?'NULL':"'".$this->fk_soc."'").",";
 		$sql.= " ".((int) $user->id).",";
 		$sql.= " ".(! isset($this->datecons) || dol_strlen($this->datecons)==0?'NULL':"'".$this->db->idate($this->datecons))."',";
@@ -265,6 +271,7 @@ class CabinetmedCons extends CommonObject
 	{
 		$sql = "SELECT";
 		$sql.= " t.rowid,";
+		$sql.= " t.entity,";
 		$sql.= " t.fk_soc,";
 		$sql.= " t.fk_user,";
 		$sql.= " t.datecons,";
@@ -302,6 +309,7 @@ class CabinetmedCons extends CommonObject
 				$obj = $this->db->fetch_object($resql);
 
 				$this->id    = $obj->rowid;
+				$this->entity = (int) $obj->entity;
 
 				$this->fk_soc = $obj->fk_soc;
 				$this->fk_user = $obj->fk_user;
@@ -419,6 +427,9 @@ class CabinetmedCons extends CommonObject
 
 		// Update request
 		$sql = "UPDATE ".MAIN_DB_PREFIX."cabinetmed_cons SET";
+		if (!empty($this->entity)) {
+			$sql.= " entity=".((int) $this->entity).",";
+		}
 		$sql.= " fk_soc=".(isset($this->fk_soc)?$this->fk_soc:"null").",";
 		$sql.= " datecons=".(dol_strlen($this->datecons)!=0 ? "'".$this->db->idate($this->datecons)."'" : 'null').",";
 		$sql.= " typepriseencharge=".(isset($this->typepriseencharge)?"'".$this->db->escape($this->typepriseencharge)."'":"null").",";
@@ -486,7 +497,7 @@ class CabinetmedCons extends CommonObject
 
 		$this->db->begin();
 
-		// Search if there is a bank line
+		// Search if there are bank lines
 		$bid=0;
 		$sql = "SELECT b.rowid FROM ".MAIN_DB_PREFIX."bank_url as bu, ".MAIN_DB_PREFIX."bank as b";
 		$sql.= " WHERE bu.url_id = ".((int) $this->id)." AND type = 'consultation'";
@@ -494,30 +505,39 @@ class CabinetmedCons extends CommonObject
 		dol_syslog($sql);
 		$resql=$this->db->query($sql);
 		if ($resql) {
-			$obj=$this->db->fetch_object($resql);
-			if ($obj) {
+			while ($obj = $this->db->fetch_object($resql)) {
 				$bid=$obj->rowid;
+				if (!$bid) {
+					continue;
+				}
+				$bankaccountline = new AccountLine($this->db);
+				$result = $bankaccountline->fetch($bid);
+				if ($result <= 0) {
+					$error++;
+					$this->error = $bankaccountline->error;
+					break;
+				}
+				$result = $bankaccountline->delete($user);
+				if ($result <= 0) {
+					$error++;
+					$this->error = $bankaccountline->error;
+					break;
+				}
 			}
+			$this->db->free($resql);
 		} else {
 			$error++;
 			$this->error = $this->db->lasterror();
 		}
 
-		if (! $error) {
-			// If bid
-			if ($bid) {
-				$bankaccountline = new AccountLine($this->db);
-				$bankaccountline->fetch($bid);
-				$bankaccountline->delete($user);
-			}
+		if (!$error) {
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."cabinetmed_cons";
+			$sql.= " WHERE rowid=".((int) $this->id);
+
+			dol_syslog(get_class($this)."::delete sql=".$sql);
+			$resql = $this->db->query($sql);
+			if (! $resql) { $error++; $this->errors[]="Error ".$this->db->lasterror(); }
 		}
-
-		$sql = "DELETE FROM ".MAIN_DB_PREFIX."cabinetmed_cons";
-		$sql.= " WHERE rowid=".((int) $this->id);
-
-		dol_syslog(get_class($this)."::delete sql=".$sql);
-		$resql = $this->db->query($sql);
-		if (! $resql) { $error++; $this->errors[]="Error ".$this->db->lasterror(); }
 
 		// Commit or rollback
 		if ($error) {
