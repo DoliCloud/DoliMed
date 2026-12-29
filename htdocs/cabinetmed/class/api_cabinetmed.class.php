@@ -518,7 +518,47 @@ class CabinetmedApi extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('cabinetmed', $perm)) {
 			throw new RestException(403);
 		}
+		// Internal users need the same baseline thirdparty read permission for lists and records.
+		if ($perm == 'read' && empty(DolibarrApiAccess::$user->socid)
+			&& !DolibarrApiAccess::$user->hasRight('societe', 'lire')
+			&& !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
+			throw new RestException(403);
+		}
 	}
+
+	/**
+	 * Check that an entity is visible to the API user
+	 *
+	 * @param	int		$entity		Entity id
+	 * @param	string	$element	Element used to resolve visible entities
+	 * @return	void
+	 *
+	 * @throws RestException 403 Not allowed
+	 */
+	private function checkEntityAccess($entity, $element)
+	{
+		$entities = array_map('intval', explode(',', getEntity($element)));
+		if (!in_array((int) $entity, $entities, true)) {
+			throw new RestException(403, 'Access to entity not allowed');
+		}
+	}
+
+
+	/**
+	 * Check the entity of a record linked to a patient
+	 *
+	 * @param	CabinetmedCons|CabinetmedExamBio|CabinetmedExamOther	$object	Object to check
+	 * @return	void
+	 *
+	 * @throws RestException 403 Not allowed
+	 */
+	private function checkRecordEntity($object)
+	{
+		if ($object instanceof CabinetmedCons) {
+			$this->checkEntityAccess($object->entity, 'cabinetmed_cons');
+		}
+	}
+
 
 	/**
 	 * Load a patient the API user may access
@@ -538,6 +578,7 @@ class CabinetmedApi extends DolibarrApi
 		if ($patient->fetch((int) $id) <= 0 || $patient->canvas != self::PATIENT_CANVAS) {
 			throw new RestException(404, 'Patient not found');
 		}
+		$this->checkEntityAccess($patient->entity, 'societe');
 
 		return $patient;
 	}
@@ -657,6 +698,9 @@ class CabinetmedApi extends DolibarrApi
 	private function listPatientRecords($table, $datefield, $fields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties)
 	{
 		$this->checkRight('read');
+		if ($socid > 0) {
+			$this->fetchPatient($socid);
+		}
 
 		$sql = "SELECT t.rowid as id, t.fk_soc as socid, s.nom as patient_name, t.fk_user, t.".$datefield;
 		foreach ($fields as $field) {
@@ -665,6 +709,9 @@ class CabinetmedApi extends DolibarrApi
 		$sql .= " FROM ".$this->db->prefix().$table." as t";
 		$sql .= " INNER JOIN ".$this->db->prefix()."societe as s ON s.rowid = t.fk_soc";
 		$sql .= " WHERE s.entity IN (".getEntity('societe').")";
+		if ($table == 'cabinetmed_cons') {
+			$sql .= " AND t.entity IN (".getEntity('cabinetmed_cons').")";
+		}
 		if ($socid > 0) {
 			$sql .= " AND t.fk_soc = ".((int) $socid);
 		}
@@ -692,6 +739,7 @@ class CabinetmedApi extends DolibarrApi
 			throw new RestException(404, 'Record not found');
 		}
 		$this->fetchPatient($object->fk_soc);
+		$this->checkRecordEntity($object);
 
 		return $this->_cleanObjectDatas($object);
 	}
@@ -709,10 +757,16 @@ class CabinetmedApi extends DolibarrApi
 	 */
 	private function prepareCreate($object, $request_data, $datefield, $fields)
 	{
+		global $conf;
+
 		$this->checkRight('write');
 
 		$patient = $this->fetchPatient((int) ($request_data['socid'] ?? 0));
 		$object->fk_soc = $patient->id;
+		if ($object instanceof CabinetmedCons) {
+			$object->entity = (int) $conf->entity;
+		}
+		$this->checkRecordEntity($object);
 
 		$date = $request_data[$datefield] ?? '';
 		$date = is_numeric($date) ? (int) $date : dol_stringtotime((string) $date, 0);
