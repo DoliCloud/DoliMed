@@ -130,7 +130,7 @@ $arrayfields=array(
 	//'s.nom'=>array('label'=>"Patient", 'checked'=>1, 'enabled'=>1),
 	//'s.code_client'=>array('label'=>"PatientCode", 'checked'=>1, 'enabled'=>1),
 	't.datecons'=>array('label'=>"DateConsultationShort", 'checked'=>1, 'enabled'=>1),
-	't.fk_user'=>array('label'=>"CreatedBy", 'checked'=>1, 'enabled'=>1),
+	't.fk_user'=>array('label'=>"UserAuthor", 'checked'=>1, 'enabled'=>1),
 	't.motifconsprinc'=>array('label'=>"MotifPrincipal", 'checked'=>1, 'enabled'=>1),
 	't.diaglesprinc'=>array('label'=>"DiagLesPrincipal", 'checked'=>1, 'enabled'=>1),
 	't.typepriseencharge'=>array('label'=>"Type prise en charge", 'checked'=>1, 'enabled'=>getDolGlobalString('CABINETMED_FRENCH_PRISEENCHARGE')),
@@ -961,7 +961,7 @@ if (! ($socid > 0)) {
 			print '<tr><td width="180px" class="paddingtopbottom">'.img_picto('', 'briefcase-medical').' <span class="opacitymedium">'.$langs->trans('ConsultationNumero').':</span> <div class="refid inline-block"><strong>'.sprintf("%08d", $object->id).'</strong></div>';
 			if ($object->fk_user > 0) {
 				$fuser->fetch($object->fk_user);
-				print '<span class="opacitymedium"> - '.$langs->trans("CreatedBy").': </span><strong>'.$fuser->getFullName($langs).'</strong>';
+				print '<span class="opacitymedium"> - '.$langs->trans("UserAuthor").': </span><strong>'.$fuser->getFullName($langs).'</strong>';
 			}
 			if ($object->date_c > 0) {
 				print '<span class="opacitymedium"> - '.$langs->trans("DateCreation").': </span><strong>'.dol_print_date($object->date_c, 'dayhour').'</strong>';
@@ -1383,7 +1383,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 	print_fiche_titre($langs->trans("ListOfConsultations"));
 
 	$varpage=empty($contextpage)?$_SERVER["PHP_SELF"]:$contextpage;
-	$selectedfields=$form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage);	// This also change content of $arrayfields
+	$selectedfields=$form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);	// This also change content of $arrayfields
 	$selectedfields.=((is_array($arrayofmassactions) && count($arrayofmassactions)) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
 	dol_htmloutput_mesg('', $mesgs, 'warning');
@@ -1399,6 +1399,11 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 	print '<div class="div-table-responsive">';
 	print '<table class="noborder centpercent">';
 	print '<tr class="liste_titre">';
+	// Action column
+	if ($conf->main_checkbox_left_column) {
+		print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', $param, 'align="center"', $sortfield, $sortorder, 'maxwidthsearch ');
+		$totalarray['nbfield']++;
+	}
 	if (! empty($arrayfields['t.rowid']['checked'])) {
 		print_liste_field_titre($langs->trans('Num'), $_SERVER['PHP_SELF'], 't.rowid', '', $param, '', $sortfield, $sortorder);
 		$totalarray['nbfield']++;
@@ -1408,7 +1413,7 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 		$totalarray['nbfield']++;
 	}
 	if (! empty($arrayfields['t.fk_user']['checked'])) {
-		print_liste_field_titre($langs->trans('CreatedBy'), $_SERVER['PHP_SELF'], 't.fk_user', '', $param, '', $sortfield, $sortorder);
+		print_liste_field_titre($langs->trans('UserAuthor'), $_SERVER['PHP_SELF'], 't.fk_user', '', $param, '', $sortfield, $sortorder);
 		$totalarray['nbfield']++;
 	}
 	if (! empty($arrayfields['t.motifconsprinc']['checked'])) {
@@ -1442,7 +1447,10 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 	$reshook=$hookmanager->executeHooks('printFieldListTitle', $parameters, $object);    // Note that $action and $object may have been modified by hook
 	print $hookmanager->resPrint;
 	// Action column
-	print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', $param, 'align="center"', $sortfield, $sortorder, 'maxwidthsearch ');
+	if (!$conf->main_checkbox_left_column) {
+		print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', $param, 'align="center"', $sortfield, $sortorder, 'maxwidthsearch ');
+		$totalarray['nbfield']++;
+	}
 	print '</tr>';
 
 	// List of consultations
@@ -1508,7 +1516,22 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 			$object->id=$obj->rowid;
 			$object->fetchBankId();
 
+			// Action column content
+			$actioncell = '<td class="nowraponall">';
+			$actioncell .= '<a class="reposition editfielda" href="'.$_SERVER["PHP_SELF"].'?socid='.$obj->fk_soc.'&id='.$obj->rowid.'&action=edit&token='.newToken().'">'.img_edit().'</a>';
+			if ($user->hasRight('cabinetmed', 'write') && $user->hasRight('societe', 'supprimer')) {
+				$actioncell .= ' &nbsp; ';
+				$actioncell .= '<a href="'.$_SERVER["PHP_SELF"].'?socid='.$obj->fk_soc.'&id='.$obj->rowid.'&action=delete&token='.newToken().'">'.img_delete().'</a>';
+			}
+			$actioncell .= '</td>';
+
 			print '<tr class="oddeven">';
+
+			// Action column
+			if ($conf->main_checkbox_left_column) {
+				print $actioncell;
+				$totalarray['nbfield']++;
+			}
 
 			if (! empty($arrayfields['t.rowid']['checked'])) {
 				print '<td class="nowraponall">';
@@ -1651,19 +1674,17 @@ if ($action == '' || $action == 'list' || $action == 'delete') {
 			$reshook=$hookmanager->executeHooks('printFieldListValue', $parameters);    // Note that $action and $object may have been modified by hook
 			print $hookmanager->resPrint;
 
-			print '<td class="nowraponall">';
-			print '<a class="reposition editfielda" href="'.$_SERVER["PHP_SELF"].'?socid='.$obj->fk_soc.'&id='.$obj->rowid.'&action=edit&token='.newToken().'">'.img_edit().'</a>';
-			if ($user->hasRight('cabinetmed', 'write') && $user->hasRight('societe', 'supprimer')) {
-				print ' &nbsp; ';
-				print '<a href="'.$_SERVER["PHP_SELF"].'?socid='.$obj->fk_soc.'&id='.$obj->rowid.'&action=delete&token='.newToken().'">'.img_delete().'</a>';
+			// Action column
+			if (!$conf->main_checkbox_left_column) {
+				print $actioncell;
+				$totalarray['nbfield']++;
 			}
-			print '</td>';
 			print '</tr>';
 			$i++;
 		}
 
 		if ($num == 0) {
-			print '<tr><td colspan="'.($totalarray['nbfield']).'"><span class="opacitymedium">'.$langs->trans("None").'</span><td></tr>';
+			print '<tr><td colspan="'.($totalarray['nbfield']).'"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';
 		}
 	} else {
 		dol_print_error($db);

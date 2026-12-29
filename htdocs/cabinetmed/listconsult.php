@@ -95,7 +95,7 @@ $arrayfields=array(
 	's.nom'=>array('label'=>"Patient", 'checked'=>1, 'enabled'=>1),
 	's.code_client'=>array('label'=>"PatientCode", 'checked'=>1, 'enabled'=>1),
 	'c.datecons'=>array('label'=>"DateConsultationShort", 'checked'=>1, 'enabled'=>1),
-	'c.fk_user'=>array('label'=>"CreatedBy", 'checked'=>1, 'enabled'=>1),
+	'c.fk_user'=>array('label'=>"UserAuthor", 'checked'=>1, 'enabled'=>1),
 	'c.motifconsprinc'=>array('label'=>"MotifPrincipal", 'checked'=>1, 'enabled'=>1),
 	'c.diaglesprinc'=>array('label'=>"DiagLesPrincipal", 'checked'=>1, 'enabled'=>1),
 	'c.typepriseencharge'=>array('label'=>"Type prise en charge", 'checked'=>1, 'enabled'=>getDolGlobalInt('CABINETMED_FRENCH_PRISEENCHARGE')),
