@@ -877,7 +877,7 @@ class ActionsCabinetmed
 				'suffix' => 'patients_list',
 				'right' => $readright,
 				'default_properties' => 'id,name,code_client,zip,town,phone,phone_mobile,email',
-				'description' => "List / search the patients of the medical office. Search by name with sqlfilters \"(t.nom:like:'%smith%')\". The rowid ('id') of a patient is needed by the other cabinetmed tools.".$datesdoc,
+				'description' => "List / search / count the patients of the medical office (a patient is a third party of this module, not a category of third parties). Search by name with sqlfilters \"(t.nom:like:'%smith%')\". The rowid ('id') of a patient is needed by the other cabinetmed tools.".$datesdoc,
 			),
 			'getPatient' => array(
 				'suffix' => 'patient_get',
@@ -1049,6 +1049,10 @@ class ActionsCabinetmed
 			'cabinetmed' => array(
 				'cabinetmed' => array(
 					'label' => 'medical office (patients, antecedents, consultations, biologies, examinations)',
+					// Words naming these objects in a question. 'Antecedents' is not a key: its en_US translation 'History' is too generic.
+					'langs' => array('cabinetmed@cabinetmed'),
+					'keys' => array('Patients', 'Consultations', 'Examens', 'ResultExamBio', 'ResultExamAutre'),
+					'synonyms' => array('patient', 'consultation', 'antecedent', 'medical history', 'exam', 'biology', 'exploration', 'allergy', 'allergie'),
 					'methods' => $methods,
 				),
 			),

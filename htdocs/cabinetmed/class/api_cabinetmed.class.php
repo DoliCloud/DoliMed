@@ -102,9 +102,10 @@ class CabinetmedApi extends DolibarrApi
 	 * @param	int		$page		Page number
 	 * @param	string	$sqlfilters	Other criteria to filter answers separated by a comma. Syntax example "(t.nom:like:'Smith%') and (t.datec:>:'20160101')"
 	 * @param	string	$properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param	int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count' (limit and page are then ignored)
 	 * @return	array				Array of patients
-	 * @phan-return array<int,stdClass>
-	 * @phpstan-return array<int,stdClass>
+	 * @phan-return array<int,stdClass>|array{count:int}
+	 * @phpstan-return array<int,stdClass>|array{count:int}
 	 *
 	 * @url	GET patients
 	 *
@@ -112,7 +113,7 @@ class CabinetmedApi extends DolibarrApi
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 503 System error
 	 */
-	public function listPatients($sortfield = "t.nom", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function listPatients($sortfield = "t.nom", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$this->checkRight('read');
 
@@ -124,7 +125,7 @@ class CabinetmedApi extends DolibarrApi
 		$sql .= $this->sqlPatientRestriction('t.rowid');
 		$sql .= $this->sqlFilters($sqlfilters);
 
-		return $this->fetchList($sql, $sortfield, $sortorder, $limit, $page, $properties, array('datec'));
+		return $this->fetchList($sql, $sortfield, $sortorder, $limit, $page, $properties, array('datec'), $count);
 	}
 
 	/**
@@ -315,9 +316,10 @@ class CabinetmedApi extends DolibarrApi
 	 * @param	int		$page		Page number
 	 * @param	string	$sqlfilters	Other criteria to filter answers separated by a comma. Syntax example "(t.datecons:>=:'2026-01-01') and (t.typevisit:=:'CS')"
 	 * @param	string	$properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param	int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count' (limit and page are then ignored)
 	 * @return	array				Array of consultations
-	 * @phan-return array<int,stdClass>
-	 * @phpstan-return array<int,stdClass>
+	 * @phan-return array<int,stdClass>|array{count:int}
+	 * @phpstan-return array<int,stdClass>|array{count:int}
 	 *
 	 * @url	GET consultations
 	 *
@@ -325,9 +327,9 @@ class CabinetmedApi extends DolibarrApi
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 503 System error
 	 */
-	public function listConsultations($socid = 0, $sortfield = "t.datecons", $sortorder = 'DESC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function listConsultations($socid = 0, $sortfield = "t.datecons", $sortorder = 'DESC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
-		return $this->listPatientRecords('cabinetmed_cons', 'datecons', self::$consultationFields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties);
+		return $this->listPatientRecords('cabinetmed_cons', 'datecons', self::$consultationFields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties, $count);
 	}
 
 	/**
@@ -384,9 +386,10 @@ class CabinetmedApi extends DolibarrApi
 	 * @param	int		$page		Page number
 	 * @param	string	$sqlfilters	Other criteria to filter answers separated by a comma. Syntax example "(t.dateexam:>=:'2026-01-01')"
 	 * @param	string	$properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param	int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count' (limit and page are then ignored)
 	 * @return	array				Array of biologies
-	 * @phan-return array<int,stdClass>
-	 * @phpstan-return array<int,stdClass>
+	 * @phan-return array<int,stdClass>|array{count:int}
+	 * @phpstan-return array<int,stdClass>|array{count:int}
 	 *
 	 * @url	GET biologies
 	 *
@@ -394,9 +397,9 @@ class CabinetmedApi extends DolibarrApi
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 503 System error
 	 */
-	public function listBiologies($socid = 0, $sortfield = "t.dateexam", $sortorder = 'DESC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function listBiologies($socid = 0, $sortfield = "t.dateexam", $sortorder = 'DESC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
-		return $this->listPatientRecords('cabinetmed_exambio', 'dateexam', self::$biologyFields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties);
+		return $this->listPatientRecords('cabinetmed_exambio', 'dateexam', self::$biologyFields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties, $count);
 	}
 
 	/**
@@ -450,9 +453,10 @@ class CabinetmedApi extends DolibarrApi
 	 * @param	int		$page		Page number
 	 * @param	string	$sqlfilters	Other criteria to filter answers separated by a comma. Syntax example "(t.examprinc:like:'%IRM%')"
 	 * @param	string	$properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param	int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count' (limit and page are then ignored)
 	 * @return	array				Array of explorations
-	 * @phan-return array<int,stdClass>
-	 * @phpstan-return array<int,stdClass>
+	 * @phan-return array<int,stdClass>|array{count:int}
+	 * @phpstan-return array<int,stdClass>|array{count:int}
 	 *
 	 * @url	GET explorations
 	 *
@@ -460,9 +464,9 @@ class CabinetmedApi extends DolibarrApi
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 503 System error
 	 */
-	public function listExplorations($socid = 0, $sortfield = "t.dateexam", $sortorder = 'DESC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function listExplorations($socid = 0, $sortfield = "t.dateexam", $sortorder = 'DESC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
-		return $this->listPatientRecords('cabinetmed_examaut', 'dateexam', self::$explorationFields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties);
+		return $this->listPatientRecords('cabinetmed_examaut', 'dateexam', self::$explorationFields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties, $count);
 	}
 
 	/**
@@ -651,12 +655,28 @@ class CabinetmedApi extends DolibarrApi
 	 * @param	int			$page			Page number
 	 * @param	string		$properties		Properties to return
 	 * @param	string[]	$datefields		Fields to convert into timestamps
-	 * @return	array<int,stdClass>			Records
+	 * @param	int			$count			1 to return only the number of records
+	 * @return	array<int,stdClass>|array{count:int}	Records, or their number
 	 *
 	 * @throws RestException 503 System error
 	 */
-	private function fetchList($sql, $sortfield, $sortorder, $limit, $page, $properties, $datefields)
+	private function fetchList($sql, $sortfield, $sortorder, $limit, $page, $properties, $datefields, $count = 0)
 	{
+		if ($count) {
+			if ((float) DOL_VERSION >= 25) {
+				return $this->_getCountOfRecords($sql);
+			}
+			// Dolibarr < 25 has no _getCountOfRecords()
+			$resql = $this->db->query("SELECT COUNT(*) as total FROM (".$sql.") as tmpcount");
+			if (!$resql) {
+				throw new RestException(503, 'Error when counting records: '.$this->db->lasterror());
+			}
+			$obj = $this->db->fetch_object($resql);
+			$this->db->free($resql);
+
+			return array('count' => ($obj ? (int) $obj->total : 0));
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			$sql .= $this->db->plimit($limit, $limit * max(0, (int) $page));
@@ -691,11 +711,12 @@ class CabinetmedApi extends DolibarrApi
 	 * @param	int			$page			Page number
 	 * @param	string		$sqlfilters		Universal search filters
 	 * @param	string		$properties		Properties to return
-	 * @return	array<int,stdClass>			Records
+	 * @param	int			$count			1 to return only the number of records
+	 * @return	array<int,stdClass>|array{count:int}	Records, or their number
 	 *
 	 * @throws RestException
 	 */
-	private function listPatientRecords($table, $datefield, $fields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties)
+	private function listPatientRecords($table, $datefield, $fields, $socid, $sortfield, $sortorder, $limit, $page, $sqlfilters, $properties, $count = 0)
 	{
 		$this->checkRight('read');
 		if ($socid > 0) {
@@ -718,7 +739,7 @@ class CabinetmedApi extends DolibarrApi
 		$sql .= $this->sqlPatientRestriction('t.fk_soc');
 		$sql .= $this->sqlFilters($sqlfilters);
 
-		return $this->fetchList($sql, $sortfield, $sortorder, $limit, $page, $properties, array($datefield));
+		return $this->fetchList($sql, $sortfield, $sortorder, $limit, $page, $properties, array($datefield), $count);
 	}
 
 	/**
